@@ -1,13 +1,14 @@
 # build_data.R : app_real/data/*.rds -> graph/bm-data.js (window.BM_DATA) for the D3 page.
 # Usage (from the repo root):  Rscript graph/build_data.R
-# Legislators are already pseudonymized by pipeline/04_app_data.R (no names, districts, ids).
+# Legislators are already pseudonymized by pipeline/04_app_data.R: random 3-character codes
+# per session (no names, districts, seat numbers or ids).
 # Compact layout: per unit, parallel arrays for nodes and edges.
 
 suppressMessages(library(jsonlite))
 units <- readRDS("app_real/data/units.rds")
 leg   <- readRDS("app_real/data/legislators.rds")
 edg   <- readRDS("app_real/data/edges.rds")
-stopifnot(!any(c("district", "people_id") %in% names(leg)), all(grepl("^.+-[0-9]+$", leg$name)))
+stopifnot(!any(c("district", "people_id") %in% names(leg)), all(grepl("^[A-Z][A-Z2-9]{2}$", leg$name)))
 
 label <- ifelse(units$year_start == units$year_end, as.character(units$year_start),
                 paste0(units$year_start, "–", units$year_end))

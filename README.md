@@ -8,8 +8,8 @@ selected by EBIC). Live site: https://connormstitt.github.io/bm-explorer/
 **Work in progress.** Coverage so far: AK, AL, AR, AZ, CA, CO, CT, DE, FL state legislatures,
 2010-2025 (both chambers). More states and Congress to follow.
 
-Legislators are shown under pseudonyms (party + a number shuffled within each session);
-names, districts and LegiScan ids are not included.
+Legislators are shown under random three-character codes drawn fresh in every session;
+names, districts, seat numbers and LegiScan ids are not included.
 
 - `docs/` — the site served by GitHub Pages: an interactive d3-force graph (`index.html`,
   `bm-graph.js`, `bm-graph.css`, data in `bm-data.js`). Plain static files, no server.
