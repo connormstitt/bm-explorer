@@ -20,9 +20,11 @@ out <- lapply(seq_len(nrow(units)), function(k) {
   e <- edg[edg$unit == u$unit, ]
   list(id = u$unit, st = u$state, ch = u$chamber, label = label[k], session = u$session_name,
        yr = u$year_start, members = u$members, rc_floor = u$rc_floor, rc = u$rc_kept,
-       irt = u$irt_accuracy, pairs = u$pairs, maj = u$majority,
-       n = list(name = l$name, party = l$party, ideal = l$ideal),
-       e = list(i = e$i - 1L, j = e$j - 1L, a025 = round(e$a025, 4), a050 = round(e$a050, 4), a100 = round(e$a100, 4)))
+       irt = u$irt_accuracy, pairs = u$pairs, maj = u$majority, tau = u$floor_tau, d = u$floor_d,
+       # I(): keep length-1 vectors as JSON arrays (auto_unbox would turn a 1-edge session into scalars)
+       n = list(name = I(l$name), party = I(l$party), ideal = I(l$ideal)),
+       e = list(i = I(e$i - 1L), j = I(e$j - 1L), a025 = I(round(e$a025, 4)), a050 = I(round(e$a050, 4)),
+                a100 = I(round(e$a100, 4)), fl = I(round(e$fl, 4))))
 })
 states <- c(setNames(state.name, state.abb), US = "US Congress")
 js <- paste0("window.BM_DATA = ", toJSON(list(generated = format(Sys.time(), "%Y-%m-%d"),

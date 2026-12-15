@@ -11,7 +11,7 @@
   const DEFAULTS = { orphans: false, colorBy: "party", labels: "zoom", nodeSize: 1, linkThick: 1,
                      repel: 12, linkDist: 60, center: 0.4 };
   const S = { ...DEFAULTS };
-  const F = { gamma: "a050", thr: 0, pos: true, neg: true };
+  const F = { gamma: "fl", thr: 0, pos: true, neg: true };   // fl = gamma 0.5 + detection floor (refit alpha)
   let unit = null, selected = null, userZoomed = false;
   const posCache = {};                       // unit id -> {index: {x, y}}
 
@@ -19,6 +19,8 @@
   const PARTY_NAME = { D: "Democrat", R: "Republican", I: "Independent" };
   const partyColor = p => PARTY[p] || "#8C8C8C";
   const ideoColor = x => d3.interpolateRdBu(Math.max(0, Math.min(1, 0.5 - x / 5)));   // + (right) = red
+  const WCAP = 1.5;
+  const fmtOR = a => { const o = Math.exp(4 * a); return o > 1000 ? "> 1,000" : o < 0.001 ? "< 0.001" : o.toFixed(2); };
   const fmt = (x, d = 2) => (x >= 0 ? "" : "−") + Math.abs(x).toFixed(d);
 
   // ── selects ───────────────────────────────────────────────────────────────
@@ -99,7 +101,8 @@
       if (a === 0 || Math.abs(a) < F.thr || (a > 0 && !F.pos) || (a < 0 && !F.neg)) return;
       E.push({ s: i, t: u.e.j[m], a });
     });
-    amax = Math.max(1e-9, ...u.e.a025.map(Math.abs));          // fixed per session
+    // fixed per session; refit alphas are capped at WCAP (pairs that never split have unbounded refits)
+    amax = Math.max(1e-9, ...u.e.a025.map(Math.abs), ...u.e.fl.map(a => Math.min(Math.abs(a), WCAP)));
     const deg = new Array(u.n.name.length).fill(0);
     E.forEach(e => { deg[e.s]++; deg[e.t]++; });
     const keep = u.n.name.map((_, i) => S.orphans || deg[i] > 0);
@@ -152,7 +155,7 @@
   function styleAll() {
     linkSel.style("stroke", d => d.a > 0 ? "var(--pos)" : "var(--neg)")
       .attr("stroke-dasharray", d => d.a < 0 ? "5 4" : null)
-      .attr("stroke-width", d => S.linkThick * (1 + 4 * Math.abs(d.a) / amax));
+      .attr("stroke-width", d => S.linkThick * (1 + 4 * Math.min(Math.abs(d.a), WCAP) / amax));
     nodeSel.select("circle").attr("r", radius)
       .attr("fill", d => S.colorBy === "party" ? partyColor(d.party) : ideoColor(d.ideal));
     nodeSel.select("text").text(d => d.name).attr("y", d => radius(d) + 11);
@@ -228,7 +231,7 @@
       .sort((x, y) => Math.abs(y.a) - Math.abs(x.a));
     $("sel-edges").innerHTML = rows.length ? rows.map(r =>
       `<tr class="partner" data-idx="${r.p.idx}"><td><span class="dot" style="background:${partyColor(r.p.party)}"></span>${r.p.name}</td>` +
-      `<td class="${r.a < 0 ? "neg-val" : ""}">${fmt(r.a, 3)}</td><td>${Math.exp(4 * r.a).toFixed(2)}</td></tr>`).join("")
+      `<td class="${r.a < 0 ? "neg-val" : ""}">${fmt(r.a, 3)}</td><td>${fmtOR(r.a)}</td></tr>`).join("")
       : `<tr><td colspan="3" class="muted">No couplings at this setting.</td></tr>`;
     document.querySelectorAll("#sel-edges tr.partner").forEach(tr =>
       tr.addEventListener("click", () => select(nodes.find(n => n.idx === +tr.dataset.idx))));
@@ -243,6 +246,7 @@
       ["Contested roll calls used", u.rc], ["Majority party", PARTY_NAME[u.maj] || u.maj],
       ["Ideal-point accuracy (LOO)", (100 * u.irt).toFixed(1) + "%"], ["Pairs ever seated together", u.pairs.toLocaleString()],
       ["Couplings at γ 0.25 / 0.5 / 1", `${cnt("a025")} / ${cnt("a050")} / ${cnt("a100")}`],
+      ["Kept by the floor (γ 0.5)", `${cnt("fl")} of ${cnt("a050")}` + (cnt("a050") ? ` · τ = ${u.tau.toFixed(2)}, d = ${u.d}` : "")],
       ["Shown: positive / negative", `${pos} / ${E.length - pos}`],
       ["Shown: same party", E.length ? Math.round(100 * sameP / E.length) + "%" : "–"]];
     $("stats").innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");

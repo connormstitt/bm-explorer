@@ -3,7 +3,8 @@
 Interactive explorer for Boltzmann machine legislative dependence networks, estimated from
 LegiScan roll calls: for each chamber-session, couplings between legislators beyond what a
 one-dimensional ideology model predicts (leave-one-out IRT field, L1 pseudolikelihood, edges
-selected by EBIC). Live site: https://connormstitt.github.io/bm-explorer/
+selected by EBIC, then a detection floor: the selected edges are refit without the penalty and
+kept only if |alpha| >= sqrt(d log p / K), d = largest degree; the default "0.5 + floor" view). Live site: https://connormstitt.github.io/bm-explorer/
 
 **Work in progress.** Coverage so far: AK, AL, AR, AZ, CA, CO, CT, DE, FL state legislatures,
 2010-2025 (both chambers). More states and Congress to follow.
