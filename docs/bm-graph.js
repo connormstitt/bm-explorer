@@ -20,6 +20,9 @@
   const partyColor = p => PARTY[p] || "#8C8C8C";
   const ideoColor = x => d3.interpolateRdBu(Math.max(0, Math.min(1, 0.5 - x / 5)));   // + (right) = red
   const WCAP = 1.5;
+  // |alpha| relative to the session maximum, in [0, 1]. Refit alphas can be unbounded (pairs that
+  // never split), so cap before dividing: uncapped, link distance went negative and strength > 1.
+  const rel = a => Math.min(1, Math.min(Math.abs(a), WCAP) / amax);
   const fmtOR = a => { const o = Math.exp(4 * a); return o > 1000 ? "> 1,000" : o < 0.001 ? "< 0.001" : o.toFixed(2); };
   const fmt = (x, d = 2) => (x >= 0 ? "" : "−") + Math.abs(x).toFixed(d);
 
@@ -155,7 +158,7 @@
   function styleAll() {
     linkSel.style("stroke", d => d.a > 0 ? "var(--pos)" : "var(--neg)")
       .attr("stroke-dasharray", d => d.a < 0 ? "5 4" : null)
-      .attr("stroke-width", d => S.linkThick * (1 + 4 * Math.min(Math.abs(d.a), WCAP) / amax));
+      .attr("stroke-width", d => S.linkThick * (1 + 4 * rel(d.a)));
     nodeSel.select("circle").attr("r", radius)
       .attr("fill", d => S.colorBy === "party" ? partyColor(d.party) : ideoColor(d.ideal));
     nodeSel.select("text").text(d => d.name).attr("y", d => radius(d) + 11);
@@ -170,8 +173,8 @@
   }
   function applyForces() {
     sim.force("link")
-      .distance(d => S.linkDist * (d.a < 0 ? 2.2 : 1.5 - Math.abs(d.a) / amax))
-      .strength(d => d.a < 0 ? 0.12 : 0.15 + 0.85 * Math.abs(d.a) / amax);
+      .distance(d => S.linkDist * (d.a < 0 ? 2.2 : 1.5 - rel(d.a)))
+      .strength(d => d.a < 0 ? 0.12 : 0.15 + 0.85 * rel(d.a));
     sim.force("charge").strength(-S.repel * 10);
     const w = wrap.clientWidth, h = wrap.clientHeight;
     sim.force("x").x(w / 2).strength(S.center * 0.12);
