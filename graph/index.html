@@ -5,78 +5,147 @@
   <meta charset="UTF-8">
   <meta name="author" content="Connor Stitt">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Boltzmann machine dependence networks among state legislators, estimated from LegiScan roll calls.">
-  <link rel="stylesheet" href="bm-graph.css">
+  <meta name="description" content="Which legislators vote together more than ideology predicts? A Boltzmann machine for roll calls, explained, with an interactive network.">
+  <link rel="stylesheet" href="katex/katex.min.css">
+  <link rel="stylesheet" href="post.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&family=Roboto+Condensed:wght@400;700&display=swap" rel="stylesheet">
+  <script>
+    // old links pointed at a session (#AL_2011-...) on this page: send them to the network
+    if (/^#[A-Z]{2}_\d{4}-\d{4}_/.test(location.hash)) location.replace("network.html" + location.hash);
+  </script>
 </head>
 <body>
+<header class="topbar">
+  <a class="back-btn" href="https://connormstitt.github.io/">&larr; Back to Connor's Site</a>
+  <span class="brand">Legislative Dependence Networks</span>
+</header>
 
-  <header class="topbar">
-    <a class="back-btn" href="https://connormstitt.github.io/">&larr; Back to Connor's Site</a>
-    <div>
-      <h1>Legislative Dependence Networks</h1>
-      <p class="subtitle">Who votes together more (or less) than ideology predicts: Boltzmann machine couplings from LegiScan roll calls.</p>
+<article>
+  <h1>Who votes with whom, beyond ideology?</h1>
+  <p class="dek">A Boltzmann machine for roll calls: what it estimates, how the edges are chosen, and how far to trust them.</p>
+
+  <a class="cta cta-small" href="network.html">Skip to the network &rarr;</a>
+
+  <h2>The question</h2>
+  <p>Spatial models of roll-call voting explain most votes with one idea: each legislator has an ideal point, each bill a cut line, and legislators vote on the side of the line they sit on (<a href="#ref-cjr">Clinton, Jackman &amp; Rivers 2004</a>). Built into that model is an assumption that is easy to miss. Once you know the ideal points, legislators vote <em>independently</em>: knowing how one member voted on a bill tells you nothing more about how another did.</p>
+  <p>Whip counts, logrolls, delegations, committee teams, friendships: anything that makes two members vote together for reasons other than shared ideology breaks that assumption. This project asks where it breaks. For every chamber and session, which pairs of legislators vote together (or apart) more than their ideal points predict?</p>
+  <p>The answer is a network. Legislators are nodes; an edge joins two legislators whose votes depend on each other after ideology is accounted for. The site currently covers 191 chamber-sessions in nine states (Alaska through Florida, alphabetically, 2009&ndash;2026), estimated from <a href="https://legiscan.com" target="_blank" rel="noopener">LegiScan</a> roll calls.</p>
+
+  <h2>The model: a logit for every vote</h2>
+  <p>Code legislator \(i\)'s vote on roll call \(k\) as \(y_{ik} = +1\) (yea) or \(-1\) (nay). The model for one legislator's vote, given everyone else's votes on the same bill, is an ordinary logit:</p>
+  $$\operatorname{logit}\Pr(y_{ik} = 1 \mid \mathbf y_{-i,k}) \;=\; \eta_{ik} \;=\; 2\alpha_i \;+\; \theta\,\delta_{ik} \;+\; 2\sum_{j \neq i} \alpha_{ij}\, y_{jk}.$$
+  <ul class="terms">
+    <li>\(\alpha_i\): legislator \(i\)'s baseline, an intercept for how often they vote yea.</li>
+    <li>\(\delta_{ik}\): ideology. How strongly \(i\)'s ideal point (from a one-dimensional IRT model) predicts a yea on bill \(k\), with slope \(\theta\). Bill \(k\)'s parameters are estimated <em>without</em> \(i\)'s own vote, so the predictor never contains the outcome.</li>
+    <li>\(\alpha_{ij}\): the <b>coupling</b> between \(i\) and \(j\). If \(j\) votes yea, \(i\)'s log-odds of yea rise by \(2\alpha_{ij}\); if \(j\) votes nay, they fall by \(2\alpha_{ij}\). The same \(\alpha_{ij}\) appears in \(j\)'s logit, so the dependence is symmetric.</li>
+  </ul>
+  <p>Switching \(j\) from nay to yea moves \(i\)'s log-odds by \(4\alpha_{ij}\), so</p>
+  $$\text{odds ratio}_{ij} = e^{4\alpha_{ij}}, \qquad \alpha_{ij} = 0.35 \;\Rightarrow\; \text{OR} \approx 4.$$
+  <p>A legislator is about four times as likely to vote yea when their partner does, <em>beyond</em> what both of their ideal points predict. A negative \(\alpha_{ij}\) means the pair splits more than ideology predicts. If every \(\alpha_{ij} = 0\), the model is the usual spatial model with legislator intercepts.</p>
+
+  <details class="box">
+    <summary>The full model behind the logits</summary>
+    <p>These logits are the conditional distributions of a single joint model for a whole roll call, the Boltzmann machine (in physics, the Ising model):</p>
+    $$\Pr(\mathbf y_k) = \frac{1}{Z_k}\exp\Big(\sum_{i} \big(\alpha_i + \tfrac{\theta}{2}\delta_{ik}\big)\, y_{ik} \;+\; \sum_{i &lt; j} \alpha_{ij}\, y_{ik}\, y_{jk}\Big).$$
+    <p>The constant \(Z_k\) sums over every possible vote pattern: \(2^{104} \approx 2\times 10^{31}\) patterns for the 104-member Alabama House. We never compute it. Taking the ratio \(\Pr(y_{ik}=1,\cdot)/\Pr(y_{ik}=-1,\cdot)\) cancels \(Z_k\) and leaves exactly the logit above.</p>
+  </details>
+
+  <h2>Estimation: many logits at once</h2>
+  <p>We fit the model by pseudo-likelihood (<a href="#ref-besag">Besag 1975</a>): add up the log-likelihoods of every legislator's logit on every roll call,</p>
+  $$\ell_{\text{PL}}(\boldsymbol\alpha, \theta) = \sum_{k=1}^{K} \sum_{i} \log \sigma\big(y_{ik}\,\eta_{ik}\big), \qquad \sigma(u) = \frac{1}{1+e^{-u}}.$$
+  <p>This is one large logistic regression in which each pair's \(\alpha_{ij}\) is shared between \(i\)'s equation and \(j\)'s. The difficulty is the number of pairs. The 2011 Alabama House has 104 members, so 5,356 possible pairs, and only 273 contested roll calls to learn them from. So we add a lasso penalty that sets most couplings exactly to zero:</p>
+  $$\hat{\boldsymbol\alpha}_\lambda = \arg\min\; -\tfrac{1}{N}\,\ell_{\text{PL}} + \lambda \sum_{i &lt; j} |\alpha_{ij}|.$$
+  <p>Only the couplings are penalized; intercepts and the ideology slope are not. A large \(\lambda\) leaves no edges (the plain spatial model); as \(\lambda\) shrinks, pairs enter one by one. Every \(\lambda\) gives a candidate network. Two questions remain: which \(\lambda\), and how much to trust the edges it gives.</p>
+
+  <h2>Pick, weigh, throw back: a fishing trip</h2>
+  <p class="fish">Think of the 5,356 pairs as a lake. A few hold real fish, most hold debris, and from the boat they look alike. The method has three steps: cast a net, weigh the catch on an honest scale, and throw back anything under legal size.</p>
+
+  <div class="step"><div class="num">1</div><div>
+    <h3>The net: EBIC decides where to fish</h3>
+    <p>We choose \(\lambda\) by the extended Bayesian information criterion (<a href="#ref-chen">Chen &amp; Chen 2008</a>). With \(s\) edges in a candidate network out of \(E\) possible pairs:</p>
+    $$\mathrm{EBIC}_\gamma = -2\log \mathrm{PL} \;+\; s\log K \;+\; 2\gamma \log\binom{E}{s}.$$
+    <p>The first two terms are ordinary BIC: fit, plus a price per edge. The last term charges for the size of the lake: with 5,356 pairs there are astronomically many ways to pick \(s\) of them, and searching that many networks will turn up some that fit well by chance. \(\gamma = 0\) is plain BIC; we use \(\gamma = 0.5\). As the data grow, EBIC picks out the right neighbors of each legislator in Ising models like this one (<a href="#ref-bd">Barber &amp; Drton 2015</a>). In Alabama the net brings up <b>122 pairs</b>.</p>
+    <p>But the net crushes the fish. The lasso shrinks every coupling toward zero, so the sizes it reports are too small. And standard errors computed after selection are not valid: they ignore that we picked these pairs <em>because</em> they looked big. We can't judge each catch by its \(z\)-statistic.</p>
+  </div></div>
+
+  <div class="step"><div class="num">2</div><div>
+    <h3>The honest scale: refit without the penalty</h3>
+    <p>Keep the 122 selected pairs and refit the logits with no penalty (as in <a href="#ref-bc">Belloni &amp; Chernozhukov 2013</a>). This gives each catch its real weight. In Alabama the median \(|\alpha|\) goes from 0.09 to 0.50: about five times larger, or an odds ratio of 7 instead of 1.4.</p>
+  </div></div>
+
+  <div class="step"><div class="num">3</div><div>
+    <h3>Legal size: the detection floor</h3>
+    <p>Keep a pair only if its refit coupling clears a floor:</p>
+    $$|\hat\alpha_{ij}^{\,\text{refit}}| \;\ge\; \tau \;=\; C\sqrt{\frac{d\,\log p}{K}},$$
+    <p>where \(p\) is the number of legislators, \(K\) the number of roll calls, and \(d\) the largest number of edges at any one legislator. The shape comes from theory: an edge can be recovered only if its coupling exceeds a constant times \(\sqrt{d\log p/K}\) (<a href="#ref-rwl">Ravikumar, Wainwright &amp; Lafferty 2010</a>), and below a related limit no method can find it (<a href="#ref-sw">Santhanam &amp; Wainwright 2012</a>). Theory does not give the constant, which depends on the unknown true network, so we set \(C = 1\) by simulation (next section). In Alabama \(d = 10\), so \(\tau = 0.41\): <b>81 pairs are kept and 41 thrown back</b>.</p>
+  </div></div>
+
+  <figure>
+    <div class="panels">
+      <div class="panel"><h4>1. The net (lasso sizes)</h4><svg id="fig-net"></svg></div>
+      <div class="panel"><h4>2. The scale (refit sizes)</h4><svg id="fig-scale"></svg></div>
+      <div class="panel"><h4>3. Legal size (floor)</h4><svg id="fig-floor"></svg></div>
     </div>
-  </header>
+    <div class="scatter"><svg id="fig-scatter"></svg></div>
+    <figcaption>
+      Alabama House, 2011: the 122 pairs EBIC (\(\gamma = 0.5\)) selects, drawn in one fixed layout. Line width is \(|\alpha|\) on a common scale.
+      <span class="dot dot-D"></span>Democrat <span class="dot dot-R"></span>Republican
+      <span class="key key-pos"></span>positive <span class="key key-neg"></span>negative <span class="key key-thrown"></span>thrown back.
+      Bottom: each pair's lasso size against its refit size (log scales). Pairs below the dashed line \(\tau\) are thrown back. What gets thrown back looks like noise: 54% of the thrown-back pairs are same-party and 46% positive, against 85% and 83% of the kept pairs.
+    </figcaption>
+  </figure>
 
-  <main class="main">
+  <h2>Does it work? Fishing in a stocked pond</h2>
+  <p>On real data we never know which edges are true, so we test the method on simulated chambers where we do. Each simulated chamber has 99 legislators with ideal points and 50 planted couplings of known size (a quarter of them negative), voting on 416 or 1,000 roll calls. We run the same three steps and count what comes back.</p>
+  <table class="sim">
+    <thead><tr><th>416 roll calls, 50 planted pairs</th><th>Net only (EBIC + refit)</th><th>Net + floor</th></tr></thead>
+    <tbody>
+      <tr><td>False discoveries (share of kept edges that are not real)</td><td>53%</td><td>15%</td></tr>
+      <tr><td>Power (share of real edges found)</td><td>36%</td><td>32%</td></tr>
+    </tbody>
+  </table>
+  <p>The floor removes most of the debris and very few fish. What the method finds depends on how big the fish are:</p>
+  <ul class="terms">
+    <li>\(\alpha = 1\) (OR \(\approx 55\)): found essentially always.</li>
+    <li>\(\alpha = 0.5\) (OR \(\approx 7\)): found 66% of the time with 416 roll calls, 96% with 1,000.</li>
+    <li>\(\alpha = 0.1\) (OR \(\approx 1.5\)): almost never (1&ndash;3%).</li>
+  </ul>
+  <p>The trade is deliberate: <b>lowish power, high precision</b>. We catch the big fish, rarely the small ones, and what we keep is almost all fish. So an edge on the map is strong evidence of dependence, while a <em>missing</em> edge means only &ldquo;not detectable with this many roll calls,&rdquo; not &ldquo;independent.&rdquo; More roll calls, for example from pooling sessions, raise power.</p>
 
-    <div class="controls">
-      <label>State <select id="sel-state"></select></label>
-      <label>Chamber <select id="sel-chamber"></select></label>
-      <label>Session <select id="sel-session"></select></label>
-      <span class="ctl-group" title="EBIC gamma: higher = stricter edge selection, fewer edges. 0.5 + floor: the gamma 0.5 edges, refit without the penalty, keeping only those above the detection floor (the recommended view)">
-        <span class="ctl-label">EBIC &gamma;</span>
-        <span class="seg" id="seg-gamma">
-          <button data-g="a025">0.25</button><button data-g="a050">0.5</button><button data-g="a100">1</button><button data-g="fl" class="on">0.5 + floor</button>
-        </span>
-      </span>
-      <label class="ctl-range">|&alpha;| &ge; <span id="thr-val">0.00</span>
-        <input type="range" id="thr" min="0" max="1" step="0.01" value="0"></label>
-      <label class="chk"><input type="checkbox" id="chk-pos" checked> <span class="key key-pos"></span>positive</label>
-      <label class="chk"><input type="checkbox" id="chk-neg" checked> <span class="key key-neg"></span>negative</label>
-    </div>
+  <h2>Caveats</h2>
+  <ul class="terms">
+    <li><b>Dependence, not mechanism.</b> An edge says two members vote together beyond ideology. It does not say why: a logroll, a whip, a shared district interest, or a second ideological dimension the one-dimensional model misses.</li>
+    <li><b>The floor's constant.</b> \(C = 1\) is calibrated by simulation. In theory the constant depends on the Fisher information of the true model (<a href="#ref-rwl">Ravikumar et al. 2010</a>, Theorem 1); estimating it from each chamber's own data is future work.</li>
+    <li><b>Pairs that never split.</b> A few pairs vote identically on every contested roll call. The refit then has no finite maximum, like estimating a coin's bias after 20 heads in 20 flips: the data say &ldquo;large,&rdquo; not how large. Their sizes are capped on the map.</li>
+    <li><b>The other settings.</b> The network page defaults to \(\gamma = 0.5\), refit, \(C = 1\), and lets you move \(\gamma\) from 0 to 1. Lasso sizes, refits without the floor, other rules (approximate EBIC, AIC) and, soon, cross-validation are under the hood.</li>
+    <li><b>Data.</b> Only contested roll calls (the losing side has at least 2.5% of votes); absences are treated as missing. Legislators appear under random codes, drawn fresh in each session. This is work in progress.</li>
+  </ul>
 
-    <div class="body-row">
-      <div class="graph-card">
-        <div class="graph-toolbar">
-          <span id="graph-title"></span>
-          <span class="hint">drag nodes &middot; scroll to zoom &middot; drag background to pan &middot; click a legislator</span>
-        </div>
-        <div id="graph-wrap">
-          <svg id="graph-svg"></svg>
-          <div id="graph-tooltip" class="graph-tooltip"></div>
-          <div id="graph-empty" class="graph-empty"></div>
-        </div>
-      </div>
+  <a class="cta" href="network.html">Explore the network &rarr;</a>
 
-      <aside class="side">
-        <section class="side-card" id="side-selected" hidden>
-          <h2 id="sel-title"></h2>
-          <p id="sel-sub" class="muted"></p>
-          <table class="edge-list"><thead><tr><th>Partner</th><th>&alpha;</th><th>OR</th></tr></thead><tbody id="sel-edges"></tbody></table>
-          <button class="link-btn" id="sel-clear">clear selection</button>
-        </section>
-        <section class="side-card">
-          <h2>Session</h2>
-          <table class="stats" id="stats"></table>
-        </section>
-        <section class="side-card legend">
-          <h2>Reading the graph</h2>
-          <p><span class="dot dot-D"></span>Democrat <span class="dot dot-R"></span>Republican <span class="dot dot-O"></span>other</p>
-          <p><span class="key key-pos"></span> <b>Positive coupling</b>: the pair votes together more often than their ideal points predict.</p>
-          <p><span class="key key-neg"></span> <b>Negative coupling</b>: they split more often than predicted.</p>
-          <p>Line width is |&alpha;|; a coupling &alpha; multiplies the odds of agreeing by exp(4&alpha;). Node size is the number of couplings.</p>
-          <p class="muted">Per chamber-session: 1D ideal points enter as a leave-one-out field; couplings are estimated by L1-penalized pseudolikelihood and selected by EBIC. The default view (&gamma; 0.5 + floor) refits the selected couplings without the penalty and keeps one only if |&alpha;| &ge; &tau; = &radic;(d log p / K), with d the largest number of couplings at any legislator; in simulations this cut the false-discovery rate from about one half to about one in seven. &alpha; there is the refit value; the &gamma; buttons show penalized values. A few pairs that never split on a vote have very large refit &alpha;; their lines are capped. Legislators are shown under random three-character codes, drawn fresh in every session; codes are not districts, seats or names. Absences are treated as missing. Work in progress.</p>
-        </section>
-      </aside>
-    </div>
+  <h2>References</h2>
+  <ol class="refs">
+    <li id="ref-bd">Barber, R. F., &amp; Drton, M. (2015). High-dimensional Ising model selection with Bayesian information criteria. <i>Electronic Journal of Statistics</i>, 9(1), 567&ndash;607. <a href="https://doi.org/10.1214/15-EJS1012" target="_blank" rel="noopener">doi:10.1214/15-EJS1012</a></li>
+    <li id="ref-bc">Belloni, A., &amp; Chernozhukov, V. (2013). Least squares after model selection in high-dimensional sparse models. <i>Bernoulli</i>, 19(2), 521&ndash;547. <a href="https://doi.org/10.3150/11-BEJ410" target="_blank" rel="noopener">doi:10.3150/11-BEJ410</a></li>
+    <li id="ref-besag">Besag, J. (1975). Statistical analysis of non-lattice data. <i>The Statistician</i>, 24(3), 179&ndash;195. <a href="https://doi.org/10.2307/2987782" target="_blank" rel="noopener">doi:10.2307/2987782</a></li>
+    <li id="ref-chen">Chen, J., &amp; Chen, Z. (2008). Extended Bayesian information criteria for model selection with large model spaces. <i>Biometrika</i>, 95(3), 759&ndash;771. <a href="https://doi.org/10.1093/biomet/asn034" target="_blank" rel="noopener">doi:10.1093/biomet/asn034</a></li>
+    <li id="ref-cjr">Clinton, J., Jackman, S., &amp; Rivers, D. (2004). The statistical analysis of roll call data. <i>American Political Science Review</i>, 98(2), 355&ndash;370. <a href="https://doi.org/10.1017/S0003055404001194" target="_blank" rel="noopener">doi:10.1017/S0003055404001194</a></li>
+    <li id="ref-rwl">Ravikumar, P., Wainwright, M. J., &amp; Lafferty, J. D. (2010). High-dimensional Ising model selection using \(\ell_1\)-regularized logistic regression. <i>The Annals of Statistics</i>, 38(3), 1287&ndash;1319. <a href="https://doi.org/10.1214/09-AOS691" target="_blank" rel="noopener">doi:10.1214/09-AOS691</a></li>
+    <li id="ref-sw">Santhanam, N. P., &amp; Wainwright, M. J. (2012). Information-theoretic limits of selecting binary graphical models in high dimensions. <i>IEEE Transactions on Information Theory</i>, 58(7), 4117&ndash;4134. <a href="https://doi.org/10.1109/TIT.2012.2191659" target="_blank" rel="noopener">doi:10.1109/TIT.2012.2191659</a></li>
+  </ol>
 
-  </main>
+  <p class="foot">Connor Stitt, Penn State. Roll calls from <a href="https://legiscan.com" target="_blank" rel="noopener">LegiScan</a> (CC BY 4.0).</p>
+</article>
 
-  <script src="d3.v7.min.js"></script>
-  <script src="bm-data.js"></script>
-  <script src="bm-graph.js" defer></script>
+<script src="katex/katex.min.js"></script>
+<script src="katex/auto-render.min.js"></script>
+<script>
+  renderMathInElement(document.body, { delimiters: [
+    { left: "$$", right: "$$", display: true }, { left: "\\(", right: "\\)", display: false }] });
+</script>
+<script src="d3.v7.min.js"></script>
+<script src="fish-example.js"></script>
+<script src="fish.js"></script>
 </body>
 </html>

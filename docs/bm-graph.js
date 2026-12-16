@@ -11,7 +11,40 @@
   const DEFAULTS = { orphans: false, colorBy: "party", labels: "zoom", nodeSize: 1, linkThick: 1,
                      repel: 12, linkDist: 60, center: 0.4 };
   const S = { ...DEFAULTS };
-  const F = { gamma: "fl", thr: 0, pos: true, neg: true };   // fl = gamma 0.5 + detection floor (refit alpha)
+  // Operating point: EBIC exact gamma 0.5, refit, floor C = 1 (bm-data.js). Every other view lives in
+  // hood/<unit>.json, fetched only when someone opens "Under the hood" and changes rule or estimate.
+  const F = { g: "050", rule: "ex", est: "floor", thr: 0, pos: true, neg: true };
+  const isOP = () => F.rule === "ex" && F.est === "floor";
+  // an array, not object keys: JS orders integer-like keys ("100") before the others
+  const GS = ["000", "025", "050", "075", "100"];
+  const GAM = { "000": "0", "025": "0.25", "050": "0.5", "075": "0.75", "100": "1" };
+  const RULE_NAME = { ex: "EBIC (exact)", ap: "EBIC (approx.)", AIC: "AIC" };
+  const EST_NAME = { floor: "refit + floor", refit: "refit, no floor", lasso: "lasso (shrunk)" };
+  const ruleKey = () => F.rule === "AIC" ? "AIC" : `${F.rule}_${F.g}`;
+  const hood = new Map();                    // unit id -> parsed hood json (or a pending promise)
+  function getHood(u) {
+    if (!hood.has(u.id)) hood.set(u.id, fetch(`hood/${encodeURIComponent(u.id)}.json`)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(j => (hood.set(u.id, j), j))
+      .catch(err => { hood.delete(u.id); throw err; }));
+    return hood.get(u.id);
+  }
+  // the edges of the current view: [{s, t, a}] plus the rule's summary, or null while loading
+  function view(u) {
+    if (isOP()) {
+      const col = u.e["f" + F.g], gi = GS.indexOf(F.g), E = [];
+      u.e.i.forEach((i, m) => { if (col[m] !== 0) E.push({ s: i, t: u.e.j[m], a: col[m] }); });
+      return { E, sel: u.g.sel[gi], kept: u.g.kept[gi], tau: u.g.tau[gi], d: u.g.d[gi], boundary: false, refit_ok: true };
+    }
+    const h = hood.get(u.id);
+    if (!h || h instanceof Promise) return null;
+    const R = h.rules[ruleKey()], E = [];
+    R.x.forEach((x, m) => {
+      const a = F.est === "lasso" ? R.l[m] : (F.est === "refit" || R.k[m]) ? R.r[m] : 0;
+      if (a !== 0) E.push({ s: h.i[x], t: h.j[x], a });
+    });
+    return { E, ...R };
+  }
   let unit = null, selected = null, userZoomed = false;
   const posCache = {};                       // unit id -> {index: {x, y}}
 
@@ -31,7 +64,7 @@
   const byState = d3.group(D.units, u => u.st);
   const stateCodes = [...byState.keys()].sort((a, b) => (a === "US") - (b === "US") || D.states[a].localeCompare(D.states[b]));
   selState.innerHTML = stateCodes.map(s => `<option value="${s}">${D.states[s]}</option>`).join("");
-  const edgeCount = u => u.e.i.reduce((a, _, k) => a + (u.e[F.gamma][k] !== 0), 0);
+  const edgeCount = u => u.g.kept[GS.indexOf(F.g)];   // operating point at this gamma
 
   function fillChambers(prefer) {
     const chs = [...new Set(byState.get(selState.value).map(u => u.ch))].sort();
@@ -44,7 +77,7 @@
     const keep = us.find(u => u.id === preferId) || us.find(u => edgeCount(u) > 0) || us[0];
     selSess.value = keep.id;
   }
-  function relabelSessions() {   // edge counts follow gamma
+  function relabelSessions() {   // operating-point edge counts follow gamma
     [...selSess.options].forEach(o => { const u = D.units.find(v => v.id === o.value); o.textContent = `${u.label}  (${edgeCount(u)} edges)`; });
   }
   selState.addEventListener("change", () => { fillChambers(selCh.value); fillSessions(); load(); });
@@ -52,10 +85,30 @@
   selSess.addEventListener("change", load);
 
   // ── filters ───────────────────────────────────────────────────────────────
+  const segSet = (id, attr, v) => document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle("on", x.dataset[attr] === v));
   document.querySelectorAll("#seg-gamma button").forEach(b => b.addEventListener("click", () => {
-    document.querySelectorAll("#seg-gamma button").forEach(x => x.classList.toggle("on", x === b));
-    F.gamma = b.dataset.g; relabelSessions(); render();
+    if (F.rule === "AIC") return;
+    F.g = b.dataset.g; segSet("seg-gamma", "g", F.g); relabelSessions(); render();
   }));
+  document.querySelectorAll("#seg-est button").forEach(b => b.addEventListener("click", () => {
+    F.est = b.dataset.e; segSet("seg-est", "e", F.est); render();
+  }));
+  document.querySelectorAll("#seg-rule button").forEach(b => b.addEventListener("click", () => {
+    if (b.disabled) return; F.rule = b.dataset.r; syncRule(); render();
+  }));
+  function syncRule() {
+    segSet("seg-rule", "r", F.rule); segSet("seg-gamma", "g", F.g);
+    $("seg-gamma").classList.toggle("disabled", F.rule === "AIC");
+  }
+  $("hood-btn").addEventListener("click", () => {
+    const open = $("hood").hidden; $("hood").hidden = !open;
+    $("hood-btn").setAttribute("aria-expanded", open); $("hood-btn").innerHTML = "Under the hood " + (open ? "&#9652;" : "&#9662;");
+    if (open) { getHood(unit).then(renderRules, () => {}); }
+    applyForces(); if (!userZoomed) fit(0);
+  });
+  $("hood-reset").addEventListener("click", () => {
+    Object.assign(F, { g: "050", rule: "ex", est: "floor" }); segSet("seg-est", "e", "floor"); syncRule(); relabelSessions(); render();
+  });
   $("thr").addEventListener("input", e => { F.thr = +e.target.value; $("thr-val").textContent = F.thr.toFixed(2); render(); });
   $("chk-pos").addEventListener("change", e => { F.pos = e.target.checked; render(); });
   $("chk-neg").addEventListener("change", e => { F.neg = e.target.checked; render(); });
@@ -88,24 +141,27 @@
     unit = D.units.find(u => u.id === selSess.value);
     selected = null; userZoomed = false;
     history.replaceState(null, "", "#" + unit.id);
+    if (!$("hood").hidden) getHood(unit).then(renderRules, () => {});
     render(true);
   }
 
   // ── build + draw the current view ─────────────────────────────────────────
   function render(fresh = false) {
-    const u = unit, g = F.gamma;
+    const u = unit;
+    const V = view(u);
+    if (!V) {                                // hood data not here yet: fetch, then draw
+      emptyEl.style.display = "flex"; emptyEl.innerHTML = "Loading…";
+      getHood(u).then(() => { if (unit === u) render(fresh); },
+                      () => { emptyEl.innerHTML = "Could not load this view. Try again, or go back to the operating point."; });
+      return;
+    }
     // remember positions so filters don't reshuffle the layout
     const cache = posCache[u.id] || (posCache[u.id] = {});
     nodes.forEach(n => { cache[n.idx] = { x: n.x, y: n.y }; });
 
-    const E = [];
-    u.e.i.forEach((i, m) => {
-      const a = u.e[g][m];
-      if (a === 0 || Math.abs(a) < F.thr || (a > 0 && !F.pos) || (a < 0 && !F.neg)) return;
-      E.push({ s: i, t: u.e.j[m], a });
-    });
-    // fixed per session; refit alphas are capped at WCAP (pairs that never split have unbounded refits)
-    amax = Math.max(1e-9, ...u.e.a025.map(Math.abs), ...u.e.fl.map(a => Math.min(Math.abs(a), WCAP)));
+    const E = V.E.filter(e => Math.abs(e.a) >= F.thr && (e.a > 0 ? F.pos : F.neg));
+    // per view; refit alphas are capped at WCAP (pairs that never split have unbounded refits)
+    amax = Math.max(1e-9, ...V.E.map(e => Math.min(Math.abs(e.a), WCAP)));
     const deg = new Array(u.n.name.length).fill(0);
     E.forEach(e => { deg[e.s]++; deg[e.t]++; });
     const keep = u.n.name.map((_, i) => S.orphans || deg[i] > 0);
@@ -145,13 +201,13 @@
     sim.alpha(fresh ? 1 : 0.5).restart();
     if (selected && !nodes.find(n => n.idx === selected.idx)) selected = null;
     if (selected) selected = nodes.find(n => n.idx === selected.idx);
-    highlight(selected); renderSelected(); renderStats(E);
+    highlight(selected); renderSelected(); renderStats(E, V); renderRules();
 
     $("graph-title").textContent = `${D.states[u.st]} ${u.ch} · ${u.label} · ${u.members} legislators · ${E.length} couplings` +
       (S.orphans ? "" : ` (${nodes.length} legislators shown)`);
     emptyEl.style.display = E.length ? "none" : "flex";
     emptyEl.innerHTML = E.length ? "" : `No couplings at this setting.<br>` +
-      (F.gamma !== "a025" ? "Try EBIC γ = 0.25, " : "Try ") + `a lower |α| threshold, or another session.`;
+      (V.E.length ? "Try a lower |α| threshold." : F.g !== "000" && F.rule !== "AIC" ? "Try a lower EBIC γ, or another session." : "Try another session.");
     if (fresh) fit(0);
   }
 
@@ -241,18 +297,41 @@
   }
   $("sel-clear").addEventListener("click", () => select(null));
 
-  function renderStats(E) {
-    const u = unit, cnt = key => u.e[key].filter(a => a !== 0).length;
+  function renderStats(E, V) {
+    const u = unit;
     const pos = E.filter(e => e.a > 0).length, sameP = E.filter(e => u.n.party[e.s] === u.n.party[e.t]).length;
+    const rule = F.rule === "AIC" ? "AIC" : `${RULE_NAME[F.rule]}, γ ${GAM[F.g]}`;
     const rows = [
       ["Session", u.session], ["Legislators", u.members], ["Floor roll calls", u.rc_floor],
-      ["Contested roll calls used", u.rc], ["Majority party", PARTY_NAME[u.maj] || u.maj],
+      ["Contested roll calls used (K)", u.rc], ["Majority party", PARTY_NAME[u.maj] || u.maj],
       ["Ideal-point accuracy (LOO)", (100 * u.irt).toFixed(1) + "%"], ["Pairs ever seated together", u.pairs.toLocaleString()],
-      ["Couplings at γ 0.25 / 0.5 / 1", `${cnt("a025")} / ${cnt("a050")} / ${cnt("a100")}`],
-      ["Kept by the floor (γ 0.5)", `${cnt("fl")} of ${cnt("a050")}` + (cnt("a050") ? ` · τ = ${u.tau.toFixed(2)}, d = ${u.d}` : "")],
+      ["View", `${rule} · ${EST_NAME[F.est]}` + (isOP() && F.g === "050" ? " (operating point)" : "")],
+      ["Selected by the rule", V.sel + (V.boundary ? " (past path end)" : "")],
+      ["Kept by the floor", V.sel ? `${V.kept} · τ = ${V.tau.toFixed(2)}, d = ${V.d}` : "–"],
       ["Shown: positive / negative", `${pos} / ${E.length - pos}`],
       ["Shown: same party", E.length ? Math.round(100 * sameP / E.length) + "%" : "–"]];
     $("stats").innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
+    $("hood-note").textContent = isOP() ? (F.g === "050" ? "Showing the operating point." :
+      "Operating-point estimate at another γ: exploratory (the floor was calibrated at γ 0.5).") :
+      `Showing ${rule}, ${EST_NAME[F.est]}.` + (V.refit_ok ? "" : " The refit did not fully converge for this rule.");
+  }
+
+  // rule comparison table (drawer): one row per rule, from the hood file
+  function renderRules() {
+    if ($("hood").hidden) return;
+    const h = hood.get(unit.id), T = $("rules-table");
+    if (!h || h instanceof Promise) { T.innerHTML = `<tr><td class="muted">Loading…</td></tr>`; return; }
+    const rows = [];
+    ["ex", "ap"].forEach(r => GS.forEach(g => rows.push({ r, g, key: `${r}_${g}`, name: `${RULE_NAME[r]} γ ${GAM[g]}` })));
+    rows.push({ r: "AIC", g: F.g, key: "AIC", name: "AIC" });
+    T.innerHTML = `<thead><tr><th>Rule</th><th>Selected</th><th>Kept</th><th>τ</th><th>d</th></tr></thead><tbody>` +
+      rows.map(x => { const R = h.rules[x.key], on = x.key === ruleKey() ? " on" : "";
+        return `<tr class="rule-row${on}" data-r="${x.r}" data-g="${x.g}"><td>${x.name}${x.key === "ex_050" ? " ★" : ""}</td>` +
+          `<td>${R.sel}${R.boundary ? "+" : ""}</td><td>${R.sel ? R.kept : "–"}</td><td>${R.sel ? R.tau.toFixed(2) : "–"}</td><td>${R.sel ? R.d : "–"}</td></tr>`; }).join("") +
+      `<tr class="rule-row disabled"><td>CV (min / 1se)</td><td colspan="4" class="muted">coming soon</td></tr></tbody>`;
+    T.querySelectorAll("tr.rule-row:not(.disabled)").forEach(tr => tr.addEventListener("click", () => {
+      F.rule = tr.dataset.r; F.g = tr.dataset.g; syncRule(); relabelSessions(); render();
+    }));
   }
 
   // ── zoom buttons + settings panel ─────────────────────────────────────────
@@ -309,4 +388,8 @@
   if (fromHash) { selState.value = fromHash.st; fillChambers(fromHash.ch); fillSessions(fromHash.id); }
   else { fillChambers(); fillSessions(); }
   load();
+  window.addEventListener("hashchange", () => {     // a pasted session link on an open page
+    const u = D.units.find(v => "#" + v.id === decodeURIComponent(location.hash));
+    if (u && u !== unit) { selState.value = u.st; fillChambers(u.ch); fillSessions(u.id); load(); }
+  });
 })();

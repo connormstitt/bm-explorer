@@ -1,0 +1,67 @@
+/* Opener (blog post) page. Same palette as the network page (bm-graph.css), but a scrolling
+   reading layout instead of the full-height app shell. */
+:root {
+  --psu-blue: #1e407c; --psu-navy: #001E44; --gold: #ffd100;
+  --text: #1f2430; --muted: #5a6272; --border: #d8dde8; --card: #f6f8fb;
+  --dem: #3B6FB6; --rep: #C8463D; --other: #8C8C8C;
+  --pos: rgba(31, 36, 48, 0.75); --neg: #E07B00; --thrown: #9fb3d1;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--text); background: #fff; font-family: 'Roboto', sans-serif; font-size: 18px; line-height: 1.6; }
+.topbar { display: flex; align-items: center; gap: 18px; padding: 12px 24px; border-bottom: 3px solid var(--psu-blue); }
+.back-btn { background: var(--psu-blue); color: #fff; text-decoration: none; padding: 0.4em 1em; font-family: 'Roboto Condensed', sans-serif; font-size: 0.85em; white-space: nowrap; }
+.back-btn:hover { background: var(--psu-navy); color: var(--gold); }
+.topbar .brand { font-family: 'Roboto Condensed', sans-serif; color: var(--psu-blue); font-weight: 700; }
+
+article { max-width: 760px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { font-family: 'Roboto Condensed', sans-serif; color: var(--psu-blue); font-size: 2.3em; line-height: 1.15; margin: 0.4em 0 0.2em; }
+.dek { color: var(--muted); font-size: 1.15em; margin: 0 0 1.2em; }
+h2 { font-family: 'Roboto Condensed', sans-serif; color: var(--psu-blue); font-size: 1.45em; margin: 2em 0 0.4em; border-bottom: 1px solid var(--border); padding-bottom: 0.15em; }
+h3 { font-family: 'Roboto Condensed', sans-serif; color: var(--psu-navy); font-size: 1.15em; margin: 1.4em 0 0.3em; }
+p { margin: 0.7em 0; }
+a { color: var(--psu-blue); }
+.katex-display { margin: 1em 0; overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
+
+.cta { display: block; width: fit-content; margin: 1.6em auto; padding: 0.75em 1.8em; background: var(--psu-blue); color: #fff;
+  font-family: 'Roboto Condensed', sans-serif; font-size: 1.3em; text-decoration: none; border-bottom: 4px solid var(--gold); }
+.cta:hover { background: var(--psu-navy); color: var(--gold); }
+.cta-small { font-size: 1.05em; margin: 1em 0; }
+
+.terms { margin: 0.6em 0 1em; padding: 0; list-style: none; }
+.terms li { margin: 0.35em 0; padding-left: 1.2em; text-indent: -1.2em; }
+.box { background: var(--card); border-left: 4px solid var(--psu-blue); padding: 0.5em 1em; margin: 1em 0; }
+.box p:first-child { margin-top: 0.2em; } .box p:last-child { margin-bottom: 0.2em; }
+details.box summary { cursor: pointer; font-family: 'Roboto Condensed', sans-serif; color: var(--psu-blue); font-weight: 700; }
+.fish { font-size: 1.05em; }
+.step { display: grid; grid-template-columns: 2.4em 1fr; gap: 0 0.6em; margin: 1.2em 0; }
+.step .num { font-family: 'Roboto Condensed', sans-serif; font-size: 1.8em; color: var(--psu-blue); line-height: 1.1; text-align: center; }
+.step h3 { margin-top: 0; }
+
+/* worked example figure */
+figure { margin: 1.6em 0; }
+.panels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.panel { border: 1px solid var(--border); background: #fff; }
+.panel h4 { margin: 0; padding: 0.3em 0.6em; font-family: 'Roboto Condensed', sans-serif; font-size: 0.85em; color: var(--psu-blue); border-bottom: 1px solid var(--border); background: var(--card); }
+.panel svg { display: block; width: 100%; height: auto; }
+.scatter { margin-top: 10px; border: 1px solid var(--border); }
+.scatter svg { display: block; width: 100%; height: auto; }
+.scatter text { font-family: 'Roboto', sans-serif; }
+figcaption { font-size: 0.85em; color: var(--muted); margin-top: 0.6em; line-height: 1.5; }
+.key { display: inline-block; width: 22px; height: 0; vertical-align: middle; margin: 0 2px 0 6px; }
+.key-pos { border-top: 3px solid var(--pos); } .key-neg { border-top: 3px dashed var(--neg); } .key-thrown { border-top: 3px dotted var(--thrown); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 2px 0 6px; vertical-align: middle; }
+.dot-D { background: var(--dem); } .dot-R { background: var(--rep); }
+
+table.sim { border-collapse: collapse; margin: 1em 0; font-size: 0.92em; width: 100%; }
+table.sim th, table.sim td { padding: 0.3em 0.7em; border-bottom: 1px solid var(--border); text-align: right; }
+table.sim th:first-child, table.sim td:first-child { text-align: left; }
+table.sim thead th { color: var(--muted); font-weight: 400; border-bottom: 2px solid var(--psu-blue); }
+.refs { font-size: 0.88em; padding-left: 1.2em; }
+.refs li { margin: 0.4em 0; }
+.foot { color: var(--muted); font-size: 0.85em; border-top: 1px solid var(--border); margin-top: 2.5em; padding-top: 0.8em; }
+
+@media (max-width: 640px) {
+  body { font-size: 16px; }
+  .panels { grid-template-columns: 1fr; }
+  h1 { font-size: 1.8em; }
+}
