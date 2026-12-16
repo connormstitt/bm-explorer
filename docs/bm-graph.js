@@ -13,8 +13,10 @@
   const S = { ...DEFAULTS };
   // Operating point: EBIC exact gamma 0.5, refit, floor C = 1 (bm-data.js). Every other view lives in
   // hood/<unit>.json, fetched only when someone opens "Under the hood" and changes rule or estimate.
-  const F = { g: "050", rule: "ex", est: "floor", thr: 0, pos: true, neg: true };
-  const isOP = () => F.rule === "ex" && F.est === "floor";
+  // bottom-up: 1 net (rule, gamma) -> 2 scale (refit / lasso) -> 3 floor (on / off; refit only)
+  const F = { g: "050", rule: "ex", scale: "refit", floor: true, thr: 0, pos: true, neg: true };
+  const est = () => F.scale === "lasso" ? "lasso" : F.floor ? "floor" : "refit";
+  const isOP = () => F.rule === "ex" && est() === "floor";
   // an array, not object keys: JS orders integer-like keys ("100") before the others
   const GS = ["000", "025", "050", "075", "100"];
   const GAM = { "000": "0", "025": "0.25", "050": "0.5", "075": "0.75", "100": "1" };
@@ -40,7 +42,7 @@
     if (!h || h instanceof Promise) return null;
     const R = h.rules[ruleKey()], E = [];
     R.x.forEach((x, m) => {
-      const a = F.est === "lasso" ? R.l[m] : (F.est === "refit" || R.k[m]) ? R.r[m] : 0;
+      const a = est() === "lasso" ? R.l[m] : (est() === "refit" || R.k[m]) ? R.r[m] : 0;
       if (a !== 0) E.push({ s: h.i[x], t: h.j[x], a });
     });
     return { E, ...R };
@@ -90,15 +92,29 @@
     if (F.rule === "AIC") return;
     F.g = b.dataset.g; segSet("seg-gamma", "g", F.g); relabelSessions(); render();
   }));
-  document.querySelectorAll("#seg-est button").forEach(b => b.addEventListener("click", () => {
-    F.est = b.dataset.e; segSet("seg-est", "e", F.est); render();
+  document.querySelectorAll("#seg-scale button").forEach(b => b.addEventListener("click", () => {
+    F.scale = b.dataset.s; syncPipe(); render();
   }));
+  document.querySelectorAll("#seg-floor button").forEach(b => b.addEventListener("click", () => {
+    if (F.scale === "lasso") return; F.floor = b.dataset.f === "on"; syncPipe(); render();
+  }));
+  // the chain in the top bar and the drawer's buttons always show the current state
+  function syncPipe() {
+    segSet("seg-scale", "s", F.scale); segSet("seg-floor", "f", F.floor ? "on" : "off");
+    $("seg-floor").classList.toggle("disabled", F.scale === "lasso");
+    $("net-lab").textContent = F.rule === "AIC" ? "AIC" : F.rule === "ap" ? "EBIC (approx.) γ" : "EBIC γ";
+    $("scale-lab").textContent = F.scale === "lasso" ? "lasso (shrunk)" : "refit";
+    $("floor-lab").textContent = F.scale === "lasso" ? "n/a" : F.floor ? "C = 1" : "off";
+    $("pipe-scale").classList.toggle("off-op", F.scale !== "refit");
+    $("pipe-floor").classList.toggle("off-op", !(F.scale === "refit" && F.floor));
+    $("net-lab").classList.toggle("off-op", F.rule !== "ex");
+  }
   document.querySelectorAll("#seg-rule button").forEach(b => b.addEventListener("click", () => {
     if (b.disabled) return; F.rule = b.dataset.r; syncRule(); render();
   }));
   function syncRule() {
     segSet("seg-rule", "r", F.rule); segSet("seg-gamma", "g", F.g);
-    $("seg-gamma").classList.toggle("disabled", F.rule === "AIC");
+    $("seg-gamma").classList.toggle("disabled", F.rule === "AIC"); syncPipe();
   }
   $("hood-btn").addEventListener("click", () => {
     const open = $("hood").hidden; $("hood").hidden = !open;
@@ -107,7 +123,7 @@
     applyForces(); if (!userZoomed) fit(0);
   });
   $("hood-reset").addEventListener("click", () => {
-    Object.assign(F, { g: "050", rule: "ex", est: "floor" }); segSet("seg-est", "e", "floor"); syncRule(); relabelSessions(); render();
+    Object.assign(F, { g: "050", rule: "ex", scale: "refit", floor: true }); syncRule(); relabelSessions(); render();
   });
   $("thr").addEventListener("input", e => { F.thr = +e.target.value; $("thr-val").textContent = F.thr.toFixed(2); render(); });
   $("chk-pos").addEventListener("change", e => { F.pos = e.target.checked; render(); });
@@ -305,7 +321,7 @@
       ["Session", u.session], ["Legislators", u.members], ["Floor roll calls", u.rc_floor],
       ["Contested roll calls used (K)", u.rc], ["Majority party", PARTY_NAME[u.maj] || u.maj],
       ["Ideal-point accuracy (LOO)", (100 * u.irt).toFixed(1) + "%"], ["Pairs ever seated together", u.pairs.toLocaleString()],
-      ["View", `${rule} · ${EST_NAME[F.est]}` + (isOP() && F.g === "050" ? " (operating point)" : "")],
+      ["View", `${rule} · ${EST_NAME[est()]}` + (isOP() && F.g === "050" ? " (operating point)" : "")],
       ["Selected by the rule", V.sel + (V.boundary ? " (past path end)" : "")],
       ["Kept by the floor", V.sel ? `${V.kept} · τ = ${V.tau.toFixed(2)}, d = ${V.d}` : "–"],
       ["Shown: positive / negative", `${pos} / ${E.length - pos}`],
@@ -313,7 +329,7 @@
     $("stats").innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
     $("hood-note").textContent = isOP() ? (F.g === "050" ? "Showing the operating point." :
       "Operating-point estimate at another γ: exploratory (the floor was calibrated at γ 0.5).") :
-      `Showing ${rule}, ${EST_NAME[F.est]}.` + (V.refit_ok ? "" : " The refit did not fully converge for this rule.");
+      `Showing ${rule}, ${EST_NAME[est()]}.` + (V.refit_ok ? "" : " The refit did not fully converge for this rule.");
   }
 
   // rule comparison table (drawer): one row per rule, from the hood file

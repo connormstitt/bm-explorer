@@ -8,7 +8,7 @@
   <meta name="description" content="Boltzmann machine dependence networks among state legislators, estimated from LegiScan roll calls.">
   <link rel="stylesheet" href="bm-graph.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&family=Roboto+Condensed:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cardo:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -26,11 +26,15 @@
       <label>State <select id="sel-state"></select></label>
       <label>Chamber <select id="sel-chamber"></select></label>
       <label>Session <select id="sel-session"></select></label>
-      <span class="ctl-group" title="EBIC gamma: how strict the edge search is. 0 is plain BIC; higher = fewer, surer edges. The floor was calibrated at 0.5.">
-        <span class="ctl-label">EBIC &gamma;</span>
-        <span class="seg" id="seg-gamma">
-          <button data-g="000">0 (BIC)</button><button data-g="025">0.25</button><button data-g="050" class="on">0.5</button><button data-g="075">0.75</button><button data-g="100">1</button>
-        </span>
+      <span class="pipe" title="Every view is built bottom-up: EBIC picks candidate pairs, the refit weighs them without the lasso penalty, the floor throws back the ones too small to trust.">
+        <span class="pipe-step"><span class="pipe-num">1</span><span class="pipe-name">Net</span> <span id="net-lab">EBIC &gamma;</span>
+          <span class="seg" id="seg-gamma">
+            <button data-g="000">0 (BIC)</button><button data-g="025">0.25</button><button data-g="050" class="on">0.5</button><button data-g="075">0.75</button><button data-g="100">1</button>
+          </span></span>
+        <span class="pipe-arrow">&rarr;</span>
+        <span class="pipe-step" id="pipe-scale"><span class="pipe-num">2</span><span class="pipe-name">Scale</span> <span id="scale-lab">refit</span></span>
+        <span class="pipe-arrow">&rarr;</span>
+        <span class="pipe-step" id="pipe-floor"><span class="pipe-num">3</span><span class="pipe-name">Floor</span> <span id="floor-lab">C = 1</span></span>
       </span>
       <label class="ctl-range">|&alpha;| &ge; <span id="thr-val">0.00</span>
         <input type="range" id="thr" min="0" max="1" step="0.01" value="0"></label>
@@ -42,13 +46,17 @@
     <section class="hood" id="hood" hidden>
       <div class="hood-row">
         <div class="hood-col">
-          <h3>Estimate</h3>
-          <span class="seg" id="seg-est">
-            <button data-e="floor" class="on">Refit + floor (C = 1)</button><button data-e="refit">Refit, no floor</button><button data-e="lasso">Lasso (shrunk)</button>
-          </span>
-          <h3>Selection rule</h3>
+          <h3><span class="pipe-num">1</span> Net: selection rule</h3>
           <span class="seg" id="seg-rule">
             <button data-r="ex" class="on">EBIC, exact binomial</button><button data-r="ap">EBIC, approx. binomial</button><button data-r="AIC">AIC</button><button data-r="CV" disabled title="Coming soon">CV</button>
+          </span>
+          <h3><span class="pipe-num">2</span> Scale: which sizes</h3>
+          <span class="seg" id="seg-scale">
+            <button data-s="refit" class="on">Refit (honest sizes)</button><button data-s="lasso">Lasso (shrunk)</button>
+          </span>
+          <h3><span class="pipe-num">3</span> Floor: throw back small ones</h3>
+          <span class="seg" id="seg-floor">
+            <button data-f="on" class="on">On (C = 1)</button><button data-f="off">Off</button>
           </span>
           <p class="muted hood-note" id="hood-note"></p>
           <button class="link-btn" id="hood-reset">Back to the operating point</button>
@@ -59,14 +67,10 @@
         </div>
       </div>
       <p class="muted hood-foot">
-        <b>Lasso</b> values are shrunk toward zero by the penalty; use them only to rank edges.
-        <b>Refit</b> re-estimates the selected edges without the penalty: these are the effect sizes.
-        <b>Floor</b> keeps a refit edge only if |&alpha;| &ge; &tau; = C&radic;(d log p / K); C = 1 was calibrated by
-        simulation for EBIC (exact) &gamma; = 0.5, so other rules are exploratory.
-        <b>Exact vs. approx.</b>: the EBIC prior term is 2&gamma; log C(E, s) (exact) or 2&gamma; s log E (approx., stricter).
-        <b>AIC</b> often wants more edges than we computed (flagged &ldquo;past path end&rdquo;).
-        <b>CV</b> (cross-validation on held-out roll calls) is coming: it needs ideal points re-estimated inside each
-        fold, since the ones used now saw every roll call.
+        Every view runs the same three steps, in order.
+        <b>1 Net:</b> a rule picks a set of candidate pairs. EBIC exact (the default) charges 2&gamma; log C(E, s) for searching E pairs; approx. charges 2&gamma; s log E (stricter); AIC charges least and often wants more edges than we computed (&ldquo;+&rdquo;). CV (cross-validation on held-out roll calls) is coming: it needs ideal points re-estimated inside each fold, since the ones used now saw every roll call.
+        <b>2 Scale:</b> the refit re-estimates the selected pairs without the penalty; lasso sizes are shrunk toward zero and only rank edges.
+        <b>3 Floor:</b> keep a refit pair only if |&alpha;| &ge; &tau; = C&radic;(d log p / K). The floor is defined on refit sizes, so it is off when the scale is lasso. C = 1 was calibrated by simulation for EBIC exact &gamma; = 0.5; elsewhere it is exploratory.
       </p>
     </section>
 
