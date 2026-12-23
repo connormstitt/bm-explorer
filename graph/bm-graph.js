@@ -321,8 +321,22 @@
     if (still.matches) { pond.nodes(fish).stop(); for (let i = 0; i < 200; i++) pond.tick(); drawPond(); }
     else pond.nodes(fish).alpha(1).restart();
   }
+  // the lake can change size after it is stocked (phone layout, drawer, resize): spread the fish to match
+  let lakeW = 0, lakeH = 0;
+  new ResizeObserver(() => {
+    const w = wrap.clientWidth, h = wrap.clientHeight, W0 = lakeW, H0 = lakeH;
+    if (!w || !h || (w === W0 && h === H0)) return;
+    lakeW = w; lakeH = h;
+    if (!water) return;
+    fish.forEach(f => {
+      f.x = W0 > 50 ? f.x * w / W0 : Math.random() * w;
+      f.y = H0 > 50 ? f.y * h / H0 : Math.random() * h;
+    });
+    stock();
+  }).observe(wrap);
   function swim() {
     const w = wrap.clientWidth, h = wrap.clientHeight, t = still.matches ? 0 : performance.now() / 1000;
+    if (!w || !h) return;                    // hidden for a moment: leave the fish where they are
     fish.forEach(f => {
       const mx = Math.min(w / 2, 18 * f.s), my = Math.min(h / 2, 11 * f.s);
       if (f.x < mx) f.dir = 1; else if (f.x > w - mx) f.dir = -1;
@@ -336,6 +350,7 @@
   }
   function drawPond() {
     const w = wrap.clientWidth, h = wrap.clientHeight, t = still.matches ? 0 : performance.now() / 1000;
+    if (!w || !h) return;                    // hidden for a moment: leave the fish where they are
     fishSel.each(function (f) {
       f.x = Math.max(0, Math.min(w, f.x)); f.y = Math.max(0, Math.min(h, f.y));
       const side = f.face < 0 ? -1 : 1, sx = side * Math.max(0.15, Math.abs(f.face)), [body, tag] = this.children;
@@ -511,7 +526,7 @@
   P("#gs-animate").addEventListener("click", () => { userZoomed = false; sim.alpha(1).restart(); });
   P("#gs-reset").addEventListener("click", () => { Object.assign(S, DEFAULTS); syncPanel(); userZoomed = false; render(); });
 
-  window.addEventListener("resize", () => { applyForces(); if (water) stock(); if (!userZoomed) fit(0); });
+  window.addEventListener("resize", () => { applyForces(); if (!userZoomed) fit(0); });
 
   // ── go: open the session in the URL hash, else the first state's latest session with edges ──
   const fromHash = D.units.find(u => "#" + u.id === decodeURIComponent(location.hash));
