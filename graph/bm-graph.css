@@ -182,3 +182,16 @@ body {
 .pipe-arrow { color: var(--psu-blue); font-weight: 700; }
 .off-op { color: var(--neg) !important; font-weight: 600; }
 .hood h3 .pipe-num { margin-right: 0.25em; }
+
+/* the lake */
+.key-slot { margin-left: auto; white-space: nowrap; }
+.key-slot input { font: inherit; width: 4.5em; border: 1px solid var(--border); background: var(--card); text-transform: uppercase; padding: 0 0.3em; }
+.key-slot .link-btn { margin: 0; }
+.key-slot [hidden], .lake-legend, .water .legend, .water .graph-toolbar .hint, .water .link, .water .node { display: none; }
+.water .lake-legend { display: block; }
+.water #graph-wrap { background: linear-gradient(#E3F1F0, #B5D9DC 55%, #86BBC4); }
+.fish { cursor: pointer; }
+.fish text { font-family: 'Source Sans 3', 'Source Sans Pro', Arial, sans-serif; font-size: 3.8px; font-weight: 600; fill: #fff; text-anchor: middle; }
+.fish .ta { font-size: 3.5px; font-weight: 400; }
+.fish .eye { fill: #fff; stroke: #1f2430; stroke-width: 0.5; }
+.fish.under { opacity: 0.4; } .fish.dim { opacity: 0.12; }

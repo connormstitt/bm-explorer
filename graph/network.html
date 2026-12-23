@@ -78,6 +78,7 @@
       <div class="graph-card">
         <div class="graph-toolbar">
           <span id="graph-title"></span>
+          <span class="key-slot"><label id="key-box">key <input id="key-in" maxlength="8" size="5" autocomplete="off" spellcheck="false"></label><button id="water-btn" class="link-btn" hidden></button></span>
           <span class="hint">drag nodes &middot; scroll to zoom &middot; drag background to pan &middot; click a legislator</span>
         </div>
         <div id="graph-wrap">
@@ -97,6 +98,13 @@
         <section class="side-card">
           <h2>Session</h2>
           <table class="stats" id="stats"></table>
+        </section>
+        <section class="side-card lake-legend">
+          <h2>Reading the lake</h2>
+          <p>Each fish is one coupling: two legislators and their &alpha;. The two halves are colored by the two legislators' parties.</p>
+          <p><b>Fish</b>: the pair votes together more often than predicted. <b>Pufferfish</b>: they split more often than predicted.</p>
+          <p>Bigger fish have larger |&alpha;|. Where a fish swims means nothing. Pale fish are under the floor.</p>
+          <p>Click a fish, then a legislator, to gather all of that legislator's fish.</p>
         </section>
         <section class="side-card legend">
           <h2>Reading the graph</h2>

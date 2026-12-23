@@ -47,6 +47,7 @@
     });
     return { E, ...R };
   }
+  let water = false, unlocked = false;
   let unit = null, selected = null, userZoomed = false;
   const posCache = {};                       // unit id -> {index: {x, y}}
 
@@ -132,7 +133,7 @@
   // ── svg scaffolding + zoom ────────────────────────────────────────────────
   const svg = d3.select(svgEl);
   const root = svg.append("g");
-  const gLinks = root.append("g"), gNodes = root.append("g");
+  const gLinks = root.append("g"), gNodes = root.append("g"), gFish = root.append("g");
   let k = 1;
   const zoom = d3.zoom().scaleExtent([0.05, 12]).on("zoom", ev => {
     root.attr("transform", ev.transform); k = ev.transform.k;
@@ -151,7 +152,7 @@
     .on("tick", tick)
     .on("end", () => { if (!userZoomed) fit(600); });
 
-  let nodes = [], links = [], nodeSel = d3.select(null), linkSel = d3.select(null), amax = 1;
+  let nodes = [], links = [], nodeSel = d3.select(null), linkSel = d3.select(null), fishSel = d3.select(null), amax = 1;
 
   function load() {
     unit = D.units.find(u => u.id === selSess.value);
@@ -191,7 +192,7 @@
                    x: c ? c.x : w / 2 + (Math.random() - 0.5) * w * 0.5,
                    y: c ? c.y : h / 2 + (Math.random() - 0.5) * h * 0.5 });
     });
-    links = E.map(e => ({ source: e.s, target: e.t, a: e.a }));
+    links = E.map(e => ({ source: e.s, target: e.t, a: e.a, under: est() === "refit" && Math.abs(e.a) < V.tau }));
 
     linkSel = gLinks.selectAll("line").data(links, d => d.source + "-" + d.target)
       .join("line").attr("class", "link");
@@ -215,6 +216,7 @@
     sim.force("link").links(links);
     applyForces();
     sim.alpha(fresh ? 1 : 0.5).restart();
+    stock();
     if (selected && !nodes.find(n => n.idx === selected.idx)) selected = null;
     if (selected) selected = nodes.find(n => n.idx === selected.idx);
     highlight(selected); renderSelected(); renderStats(E, V); renderRules();
@@ -259,8 +261,118 @@
     if (!userZoomed && sim.alpha() > 0.05) fit(0, true);
   }
 
+  // ── the lake (unlocked with the key from the article) ─────────────────────
+  // No network: every coupling is one fish, swimming free, with its pair and alpha written on it.
+  // Length grows with |alpha|. Swimmers are positive, pufferfish negative; the two halves carry the two
+  // legislators' parties. Floor off: couplings under tau are undersized fish, drawn pale.
+  // Picking a legislator gathers that legislator's fish into a school.
+  const KEY = "FISH", still = matchMedia("(prefers-reduced-motion: reduce)");
+  let fish = [], caught = null, base = 3;
+  const has = (f, d) => f.p.idx === d.idx || f.q.idx === d.idx;
+  const BODY = "M14,0.6 C10,-7.5 -4,-9 -12,0 C-4,9 10,8.5 14,0.6 Z", TAIL = "M-10.5,0 L-18,-6 Q-15,0 -18,6 Z";
+  const FINS = "M4,-6 Q-1,-11 -6,-4.5 Z M2,6 Q-2,10 -4,5 Z";
+  const SPIKES = d3.range(28).map(i => { const t = i * Math.PI / 14, m = i % 2 ? 9 : 12; return `${m * Math.cos(t)},${m * Math.sin(t)}`; }).join(" ");
+  const defs = svg.append("defs");
+  const half = (p, q) => {                   // tail half = p, head half = q
+    const id = `half-${p}-${q}`;
+    if (defs.select("#" + id).empty()) {
+      const g = defs.append("linearGradient").attr("id", id);
+      [[0.5, p], [0.5, q]].forEach(([o, c]) => g.append("stop").attr("offset", o).attr("stop-color", partyColor(c)));
+    }
+    return `url(#${id})`;
+  };
+  const pond = d3.forceSimulation([]).stop().velocityDecay(0.06).alphaDecay(0).force("swim", swim)
+    .force("collide", d3.forceCollide(f => f.s * 11).strength(0.25)).on("tick", drawPond);
+
+  function stock() {                         // fill the lake with the current view's couplings
+    if (!water) { pond.stop(); fish = []; caught = null; fishSel = gFish.selectAll("g.fish").data([]).join("g"); return; }
+    sim.stop();
+    const w = wrap.clientWidth, h = wrap.clientHeight, old = new Map(fish.map(f => [f.key, f]));
+    const at = new Map(nodes.map(n => [n.idx, n]));
+    fish = links.map(l => {
+      const p = at.get(l.source.idx ?? l.source), q = at.get(l.target.idx ?? l.target), key = p.idx + "-" + q.idx, o = old.get(key);
+      const f = o || { key, x: Math.random() * w, y: Math.random() * h, vx: 0, vy: 0, dir: Math.random() < 0.5 ? -1 : 1, face: 1, ph: Math.random() * 6.28 };
+      return Object.assign(f, { p, q, a: l.a, under: l.under, f: S.linkThick * (0.5 + 0.9 * rel(l.a)) });
+    });
+    // one scale for the whole lake, so sizes compare within a view and the fish cover about a fifth of it
+    base = Math.min(4, Math.sqrt(0.2 * w * h / Math.max(1, d3.sum(fish, f => 450 * f.f * f.f))));
+    fish.forEach(f => { f.s = base * f.f; });
+    if (caught) caught = fish.find(f => f.key === caught.key) || null;
+    fishSel = gFish.selectAll("g.fish").data(fish, f => f.key + (f.a < 0 ? "n" : "p")).join(enter => {
+      const g = enter.append("g"); g.each(function (f) {
+        const b = d3.select(this).append("g").attr("class", "body");
+        b.append("path").attr("class", "tail").attr("d", TAIL).attr("fill", f.a < 0 ? "var(--neg)" : partyColor(f.p.party));
+        if (f.a < 0) { b.append("polygon").attr("points", SPIKES).attr("fill", "var(--neg)"); b.append("circle").attr("r", 9.2).attr("fill", half(f.p.party, f.q.party)); }
+        else { b.append("path").attr("d", FINS).attr("fill", partyColor(f.p.party)); b.append("path").attr("d", BODY).attr("fill", half(f.p.party, f.q.party)); }
+        b.append("circle").attr("class", "eye").attr("cx", f.a < 0 ? 4.5 : 11).attr("cy", f.a < 0 ? -5.6 : -1.2).attr("r", 1);
+        const t = d3.select(this).append("g").attr("class", "tag");
+        t.append("text").attr("class", "tp").text(f.p.name); t.append("text").attr("class", "tq").text(f.q.name);
+        t.append("text").attr("class", "ta").attr("y", 4.6);
+      }); return g; })
+      .attr("class", f => "fish" + (f.under ? " under" : ""))
+      .on("mouseenter mousemove", (ev, f) => {
+        const b = wrap.getBoundingClientRect();
+        tooltip.style.left = (ev.clientX - b.left) + "px"; tooltip.style.top = (ev.clientY - b.top) + "px";
+        tooltip.innerHTML = `<b>${f.p.name} + ${f.q.name}</b> · α ${fmt(f.a, 3)} · OR ${fmtOR(f.a)}` + (f.under ? " · under the floor" : ""); tooltip.style.opacity = 1;
+      })
+      .on("mouseleave", () => { tooltip.style.opacity = 0; })
+      .on("click", (ev, f) => { ev.stopPropagation(); const c = caught === f ? null : f; select(null); caught = c; highlight(null); renderSelected(); });
+    fishSel.select(".ta").text(f => Math.abs(f.a) > WCAP ? (f.a < 0 ? "< −" : "> ") + WCAP : fmt(f.a));   // refits can be unbounded
+    if (still.matches) { pond.nodes(fish).stop(); for (let i = 0; i < 200; i++) pond.tick(); drawPond(); }
+    else pond.nodes(fish).alpha(1).restart();
+  }
+  function swim() {
+    const w = wrap.clientWidth, h = wrap.clientHeight, t = still.matches ? 0 : performance.now() / 1000;
+    fish.forEach(f => {
+      const mx = Math.min(w / 2, 18 * f.s), my = Math.min(h / 2, 11 * f.s);
+      if (f.x < mx) f.dir = 1; else if (f.x > w - mx) f.dir = -1;
+      const cruise = (f.a < 0 ? 0.25 : 0.7) * (0.7 + 0.3 * Math.sin(f.ph + t * 0.7));
+      f.vx += 0.04 * (f.dir * cruise - f.vx);
+      f.vy += 0.04 * (0.22 * Math.sin(f.ph * 3 + t * 0.5) - f.vy);
+      if (f.y < my) f.vy += 0.03; else if (f.y > h - my) f.vy -= 0.03;
+      if (selected && has(f, selected)) { f.vx += (w / 2 - f.x) * 0.0006; f.vy += (h / 2 - f.y) * 0.0006; if (Math.abs(f.x - w / 2) > w * 0.2) f.dir = f.x < w / 2 ? 1 : -1; }
+      f.face += 0.12 * (f.dir - f.face);     // turning around
+    });
+  }
+  function drawPond() {
+    const w = wrap.clientWidth, h = wrap.clientHeight, t = still.matches ? 0 : performance.now() / 1000;
+    fishSel.each(function (f) {
+      f.x = Math.max(0, Math.min(w, f.x)); f.y = Math.max(0, Math.min(h, f.y));
+      const side = f.face < 0 ? -1 : 1, sx = side * Math.max(0.15, Math.abs(f.face)), [body, tag] = this.children;
+      this.setAttribute("transform", `translate(${f.x},${f.y}) scale(${f.s}) rotate(${Math.max(-14, Math.min(14, f.vy * 18 * side))})`);
+      body.setAttribute("transform", `scale(${sx},1)`);
+      body.firstChild.setAttribute("transform", `translate(-10,0) scale(${0.85 + 0.2 * Math.sin(f.ph + t * 7)},1) translate(10,0)`);
+      const x = 4.7;         // the writing never mirrors; each code stays on its own half
+      tag.children[0].setAttribute("x", -x * side); tag.children[1].setAttribute("x", x * side);
+      tag.style.opacity = Math.abs(f.face) > 0.5 ? 1 : 0;
+    });
+  }
+  function renderCaught(box) {
+    const f = caught; box.hidden = false;
+    $("sel-title").textContent = `${f.p.name} + ${f.q.name}`;
+    $("sel-sub").textContent = (f.a > 0 ? "Vote together more than predicted" : "Split more than predicted") + (f.under ? "; under the floor" : "") + ". Click a legislator to gather their fish.";
+    $("sel-edges").innerHTML = [f.p, f.q].map(n => `<tr class="partner" data-idx="${n.idx}"><td><span class="dot" style="background:${partyColor(n.party)}"></span>${n.name}</td>` +
+      `<td class="${f.a < 0 ? "neg-val" : ""}">${fmt(f.a, 3)}</td><td>${fmtOR(f.a)}</td></tr>`).join("");
+    document.querySelectorAll("#sel-edges tr.partner").forEach(tr => tr.addEventListener("click", () => select(nodes.find(n => n.idx === +tr.dataset.idx))));
+  }
+  function setWater(on) {
+    water = on; document.body.classList.toggle("water", on);
+    try { localStorage.setItem("bm-water", on ? "1" : "0"); } catch (e) {}
+    $("water-btn").textContent = on ? "Back to the network" : "Go to the lake";
+    if (unit) { selected = caught = null; userZoomed = false; fit(0); render(); }
+  }
+  function tryKey(v) {
+    if (v.trim().toUpperCase() !== KEY) return false;
+    unlocked = true; $("key-box").hidden = true; $("water-btn").hidden = false;
+    try { localStorage.setItem("bm-key", "1"); } catch (e) {}
+    return true;
+  }
+  $("key-in").addEventListener("input", e => { if (tryKey(e.target.value)) setWater(true); });
+  $("water-btn").addEventListener("click", () => setWater(!water));
+
   // ── fit to view ───────────────────────────────────────────────────────────
   function fit(ms = 400, soft = false) {
+    if (water) { svg.interrupt().call(zoom.transform, d3.zoomIdentity); return; }
     if (!nodes.length) return;
     const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
     const x0 = d3.min(xs), x1 = d3.max(xs), y0 = d3.min(ys), y1 = d3.max(ys);
@@ -278,6 +390,7 @@
   const isNbr = d => nbrs.has(d.idx);
   function highlight(d) {
     nbrs = new Set();
+    fishSel.classed("dim", f => d ? !has(f, d) : caught ? f !== caught : false);
     if (!d) { nodeSel.classed("dim", false); linkSel.classed("dim", false); syncLabels(); return; }
     links.forEach(l => { if (l.source.idx === d.idx) nbrs.add(l.target.idx); if (l.target.idx === d.idx) nbrs.add(l.source.idx); });
     nodeSel.classed("dim", n => n.idx !== d.idx && !nbrs.has(n.idx));
@@ -291,11 +404,12 @@
     tooltip.style.opacity = 1;
   }
   function select(d) {
-    selected = d; nodeSel.classed("selected", n => d && n.idx === d.idx);
+    selected = d; caught = null; nodeSel.classed("selected", n => d && n.idx === d.idx);
     highlight(d); renderSelected();
   }
   function renderSelected() {
     const box = $("side-selected");
+    if (caught) { renderCaught(box); return; }
     if (!selected) { box.hidden = true; return; }
     box.hidden = false;
     const d = selected;
@@ -397,12 +511,17 @@
   P("#gs-animate").addEventListener("click", () => { userZoomed = false; sim.alpha(1).restart(); });
   P("#gs-reset").addEventListener("click", () => { Object.assign(S, DEFAULTS); syncPanel(); userZoomed = false; render(); });
 
-  window.addEventListener("resize", () => { applyForces(); if (!userZoomed) fit(0); });
+  window.addEventListener("resize", () => { applyForces(); if (water) stock(); if (!userZoomed) fit(0); });
 
   // ── go: open the session in the URL hash, else the first state's latest session with edges ──
   const fromHash = D.units.find(u => "#" + u.id === decodeURIComponent(location.hash));
   if (fromHash) { selState.value = fromHash.st; fillChambers(fromHash.ch); fillSessions(fromHash.id); }
   else { fillChambers(); fillSessions(); }
+  // the article can link straight here with network.html?key=FISH; otherwise the key is remembered
+  let had = null, was = null; try { had = localStorage.getItem("bm-key"); was = localStorage.getItem("bm-water"); } catch (e) {}
+  const inUrl = tryKey(new URLSearchParams(location.search).get("key") || "");
+  if (had && !unlocked) tryKey(KEY);
+  if (inUrl || (unlocked && was === "1")) setWater(true);
   load();
   window.addEventListener("hashchange", () => {     // a pasted session link on an open page
     const u = D.units.find(v => "#" + v.id === decodeURIComponent(location.hash));
