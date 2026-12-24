@@ -5,7 +5,8 @@ window.BMLock = (() => {
   const un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), to64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
   const load = raw => crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
   async function open(key, file) {
-    const r = await fetch(file); if (!r.ok) throw new Error(file + " " + r.status);
+    const r = await fetch(file, { cache: "no-cache" });   // always check for a newer version
+    if (!r.ok) throw new Error(file + " " + r.status);
     const b = new Uint8Array(await r.arrayBuffer());
     const zipped = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, key, b.slice(12));
     return new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
