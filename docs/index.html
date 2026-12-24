@@ -1,245 +1,46 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <title>Legislative Dependence Networks</title>
+  <title>BM Explorer</title>
   <meta charset="UTF-8">
-  <meta name="author" content="Connor Stitt">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Which legislators vote together more than ideology predicts? A Boltzmann machine for roll calls, explained, with an interactive network.">
-  <link rel="stylesheet" href="katex/katex.min.css">
-  <link rel="stylesheet" href="post.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Cardo:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-  <script>
-    // old links pointed at a session (#AL_2011-...) on this page: send them to the network
-    if (/^#[A-Z]{2}_\d{4}-\d{4}_/.test(location.hash)) location.replace("network.html" + location.hash);
-  </script>
+  <meta name="robots" content="noindex, nofollow">
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #FAF8F3; color: #1f2430; font: 18px/1.5 'Source Sans 3', 'Helvetica Neue', Arial, sans-serif; }
+    form { width: min(340px, 86vw); } h1 { font-size: 1.4em; color: #1e407c; margin: 0 0 .6em; }
+    label { display: block; } input[type=password] { font: inherit; width: 100%; box-sizing: border-box; padding: .45em .6em; border: 1px solid #b9b3a4; background: #fff; }
+    button { font: inherit; margin-top: .8em; padding: .45em 1.2em; border: 0; background: #1e407c; color: #fff; cursor: pointer; } button:disabled { opacity: .6; }
+    .keep { margin-top: .7em; color: #5a6272; font-size: .9em; } #msg { min-height: 1.5em; margin: .7em 0 0; color: #C8463D; } a { color: #1e407c; }
+  </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <symbol id="fish" viewBox="0 0 100 50"><path d="M6 25 C20 6 52 4 74 20 L94 8 L88 25 L94 42 L74 30 C52 46 20 44 6 25Z"/><path d="M44 14 C50 22 50 30 44 37" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.5"/><circle cx="20" cy="22" r="3.4" fill="#fff"/><circle cx="20.6" cy="22" r="1.6" fill="#1f2430"/></symbol>
-    <symbol id="boot" viewBox="0 0 60 60"><path d="M14 4 h20 v30 l16 7 a7 7 0 0 1 5 7 v6 h-41 z" fill="#7a6a58"/><rect x="12" y="52" width="44" height="5" rx="1" fill="#4a3f35"/></symbol>
-    <symbol id="can" viewBox="0 0 40 60"><rect x="6" y="6" width="28" height="48" rx="4" fill="#9aa3ad"/><rect x="6" y="20" width="28" height="13" fill="#c9785a"/><ellipse cx="20" cy="7" rx="14" ry="3" fill="#b8c0c8"/></symbol>
-    <pattern id="netmesh" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0 V10 M0 0 H10" stroke="#5a6272" stroke-width="1.1" stroke-opacity=".55"/></pattern>
-    <linearGradient id="waterg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3ebf5"/><stop offset="1" stop-color="#c9d7ea"/></linearGradient>
-  </defs>
-</svg>
-<header class="topbar">
-  <a class="back-btn" href="https://connormstitt.github.io/">&larr; Back to Connor's Site</a>
-  <span class="brand">Legislative Dependence Networks</span>
-</header>
-
-<article>
-  <h1>Who votes with whom, beyond ideology?</h1>
-  <p class="dek">A Boltzmann machine for roll calls: what it estimates, how the edges are chosen, and how far to trust them.</p>
-
-  <svg class="hero" viewBox="0 0 760 150" role="img" aria-label="A lake with fish of different sizes and some debris: an old boot and a can.">
-    <path d="M0 34 Q 32 24 64 34 T 128 34 T 192 34 T 256 34 T 320 34 T 384 34 T 448 34 T 512 34 T 576 34 T 640 34 T 704 34 T 768 34 V150 H0 Z" fill="url(#waterg)"/>
-    <path d="M0 34 Q 32 24 64 34 T 128 34 T 192 34 T 256 34 T 320 34 T 384 34 T 448 34 T 512 34 T 576 34 T 640 34 T 704 34 T 768 34" fill="none" stroke="#9fb3d1" stroke-width="2"/>
-    <use href="#fish" x="70" y="62" width="150" height="75" fill="#1e407c"/>
-    <use href="#fish" x="300" y="48" width="70" height="35" fill="#3B6FB6"/>
-    <use href="#fish" x="520" y="80" width="110" height="55" fill="#2b5597"/>
-    <use href="#fish" x="410" y="104" width="36" height="18" fill="#6d8cc4"/>
-    <use href="#fish" x="660" y="54" width="42" height="21" fill="#6d8cc4"/>
-    <use href="#fish" x="250" y="112" width="30" height="15" fill="#8fa8d4"/>
-    <use href="#boot" x="350" y="92" width="44" height="44"/>
-    <use href="#can" x="470" y="58" width="22" height="33" transform="rotate(25 481 74)"/>
-    <use href="#can" x="20" y="96" width="18" height="27" transform="rotate(-70 29 110)"/>
-    <g fill="none" stroke="#9fb3d1" stroke-width="1.5"><circle cx="232" cy="70" r="4"/><circle cx="240" cy="56" r="2.5"/><circle cx="392" cy="62" r="3"/><circle cx="642" cy="96" r="3.5"/><circle cx="650" cy="80" r="2"/></g>
-  </svg>
-
-  <a class="cta cta-small" href="network.html">Skip to the network &rarr;</a>
-
-  <h2>The question</h2>
-  <p>Spatial models of roll-call voting explain most votes with one idea: each legislator has an ideal point, each bill a cut line, and legislators vote on the side of the line they sit on (<a href="#ref-cjr">Clinton, Jackman &amp; Rivers 2004</a>). Built into that model is an assumption that is easy to miss. Once you know the ideal points, legislators vote <em>independently</em>: knowing how one member voted on a bill tells you nothing more about how another did.</p>
-  <p>Whip counts, logrolls, delegations, committee teams, friendships: anything that makes two members vote together for reasons other than shared ideology breaks that assumption. This project asks where it breaks. For every chamber and session, which pairs of legislators vote together (or apart) more than their ideal points predict?</p>
-  <p>The answer is a network. Legislators are nodes; an edge joins two legislators whose votes depend on each other after ideology is accounted for. The site currently covers 191 chamber-sessions in nine states (Alaska through Florida, alphabetically, 2009&ndash;2026), estimated from <a href="https://legiscan.com" target="_blank" rel="noopener">LegiScan</a> roll calls.</p>
-
-  <h2>The model: a logit for every vote</h2>
-  <p>Code legislator \(i\)'s vote on roll call \(k\) as \(y_{ik} = +1\) (yea) or \(-1\) (nay). The model for one legislator's vote, given everyone else's votes on the same bill, is an ordinary logit:</p>
-  $$\operatorname{logit}\Pr(y_{ik} = 1 \mid \mathbf y_{-i,k}) \;=\; \eta_{ik} \;=\; 2\alpha_i \;+\; \theta\,\delta_{ik} \;+\; 2\sum_{j \neq i} \alpha_{ij}\, y_{jk}.$$
-  <ul class="terms">
-    <li>\(\alpha_i\): legislator \(i\)'s baseline, an intercept for how often they vote yea.</li>
-    <li>\(\delta_{ik}\): ideology. How strongly \(i\)'s ideal point (from a one-dimensional IRT model) predicts a yea on bill \(k\), with slope \(\theta\). Bill \(k\)'s parameters are estimated <em>without</em> \(i\)'s own vote, so the predictor never contains the outcome.</li>
-    <li>\(\alpha_{ij}\): the <b>coupling</b> between \(i\) and \(j\). If \(j\) votes yea, \(i\)'s log-odds of yea rise by \(2\alpha_{ij}\); if \(j\) votes nay, they fall by \(2\alpha_{ij}\). The same \(\alpha_{ij}\) appears in \(j\)'s logit, so the dependence is symmetric.</li>
-  </ul>
-  <p>Switching \(j\) from nay to yea moves \(i\)'s log-odds by \(4\alpha_{ij}\), so</p>
-  $$\text{odds ratio}_{ij} = e^{4\alpha_{ij}}, \qquad \alpha_{ij} = 0.35 \;\Rightarrow\; \text{OR} \approx 4.$$
-  <p>A legislator is about four times as likely to vote yea when their partner does, <em>beyond</em> what both of their ideal points predict. A negative \(\alpha_{ij}\) means the pair splits more than ideology predicts. If every \(\alpha_{ij} = 0\), the model is the usual spatial model with legislator intercepts.</p>
-
-  <details class="box">
-    <summary>The full model behind the logits</summary>
-    <p>These logits are the conditional distributions of a single joint model for a whole roll call, the Boltzmann machine (in physics, the Ising model):</p>
-    $$\Pr(\mathbf y_k) = \frac{1}{Z_k}\exp\Big(\sum_{i} \big(\alpha_i + \tfrac{\theta}{2}\delta_{ik}\big)\, y_{ik} \;+\; \sum_{i &lt; j} \alpha_{ij}\, y_{ik}\, y_{jk}\Big).$$
-    <p>The constant \(Z_k\) sums over every possible vote pattern: \(2^{104} \approx 2\times 10^{31}\) patterns for the 104-member Alabama House. We never compute it. Taking the ratio \(\Pr(y_{ik}=1,\cdot)/\Pr(y_{ik}=-1,\cdot)\) cancels \(Z_k\) and leaves exactly the logit above.</p>
-  </details>
-
-  <h2>Estimation: many logits at once</h2>
-  <p>We fit the model by pseudo-likelihood (<a href="#ref-besag">Besag 1975</a>): add up the log-likelihoods of every legislator's logit on every roll call,</p>
-  $$\ell_{\text{PL}}(\boldsymbol\alpha, \theta) = \sum_{k=1}^{K} \sum_{i} \log \sigma\big(y_{ik}\,\eta_{ik}\big), \qquad \sigma(u) = \frac{1}{1+e^{-u}}.$$
-  <p>This is one large logistic regression in which each pair's \(\alpha_{ij}\) is shared between \(i\)'s equation and \(j\)'s. The difficulty is the number of pairs. The 2011 Alabama House has 104 members, so 5,356 possible pairs, and only 273 contested roll calls to learn them from. So we add a lasso penalty that sets most couplings exactly to zero:</p>
-  $$\hat{\boldsymbol\alpha}_\lambda = \arg\min\; -\tfrac{1}{N}\,\ell_{\text{PL}} + \lambda \sum_{i &lt; j} |\alpha_{ij}|.$$
-  <p>Only the couplings are penalized; intercepts and the ideology slope are not. A large \(\lambda\) leaves no edges (the plain spatial model); as \(\lambda\) shrinks, pairs enter one by one. Every \(\lambda\) gives a candidate network. Two questions remain: which \(\lambda\), and how much to trust the edges it gives.</p>
-
-  <h2>Pick, weigh, throw back: a fishing trip</h2>
-  <p class="fish">Think of the 5,356 pairs as a lake. A few hold real fish, most hold debris, and from the boat they look alike. The method has three steps: cast a net, weigh the catch on an honest scale, and throw back anything under legal size.</p>
-
-  <div class="step"><div class="num">1</div><div>
-    <h3>The net: EBIC decides where to fish</h3>
-    <p>We choose \(\lambda\) by the extended Bayesian information criterion (<a href="#ref-chen">Chen &amp; Chen 2008</a>). With \(s\) edges in a candidate network out of \(E\) possible pairs:</p>
-    $$\mathrm{EBIC}_\gamma = -2\log \mathrm{PL} \;+\; s\log K \;+\; 2\gamma \log\binom{E}{s}.$$
-    <p>The first two terms are ordinary BIC: fit, plus a price per edge. The last term charges for the size of the lake: with 5,356 pairs there are astronomically many ways to pick \(s\) of them, and searching that many networks will turn up some that fit well by chance. \(\gamma = 0\) is plain BIC; we use \(\gamma = 0.5\). As the data grow, EBIC picks out the right neighbors of each legislator in Ising models like this one (<a href="#ref-bd">Barber &amp; Drton 2015</a>). In Alabama the net brings up <b>122 pairs</b>.</p>
-    <p>But the net crushes the fish. The lasso shrinks every coupling toward zero, so the sizes it reports are too small. And standard errors computed after selection are not valid: they ignore that we picked these pairs <em>because</em> they looked big. We can't judge each catch by its \(z\)-statistic.</p>
-  </div>
-  <svg class="art" viewBox="0 0 200 170" role="img" aria-label="A net holding fish, a boot and a can.">
-    <rect x="0" y="40" width="200" height="130" rx="8" fill="url(#waterg)"/>
-    <path d="M100 2 L30 36 M100 2 L170 36" stroke="#5a6272" stroke-width="2"/>
-    <path d="M24 36 L176 36 Q166 150 100 158 Q34 150 24 36 Z" fill="#fffdf8" fill-opacity=".55"/>
-    <use href="#fish" x="36" y="50" width="86" height="43" fill="#1e407c"/>
-    <use href="#can" x="122" y="54" width="26" height="39" transform="rotate(18 135 73)"/>
-    <use href="#fish" x="104" y="100" width="46" height="23" fill="#6d8cc4"/>
-    <use href="#boot" x="48" y="96" width="42" height="42"/>
-    <use href="#fish" x="92" y="132" width="26" height="13" fill="#8fa8d4"/>
-    <path d="M24 36 L176 36 Q166 150 100 158 Q34 150 24 36 Z" fill="url(#netmesh)" stroke="#5a6272" stroke-width="2"/>
-    <rect x="20" y="32" width="160" height="7" rx="3.5" fill="#7a6a58"/>
-  </svg>
-  </div>
-
-  <div class="step"><div class="num">2</div><div>
-    <h3>The honest scale: refit without the penalty</h3>
-    <p>Keep the 122 selected pairs and refit the logits with no penalty (as in <a href="#ref-bc">Belloni &amp; Chernozhukov 2013</a>). This gives each catch its real weight. In Alabama the median \(|\alpha|\) goes from 0.09 to 0.50: about five times larger, or an odds ratio of 7 instead of 1.4.</p>
-  </div>
-  <svg class="art" viewBox="0 0 200 170" role="img" aria-label="A hanging spring scale weighing a fish.">
-    <path d="M100 4 V18" stroke="#5a6272" stroke-width="3"/><path d="M92 6 Q100 -2 108 6" fill="none" stroke="#5a6272" stroke-width="3"/>
-    <rect x="72" y="18" width="56" height="64" rx="10" fill="#1e407c"/>
-    <circle cx="100" cy="48" r="20" fill="#fffdf8"/>
-    <g stroke="#5a6272" stroke-width="1.5"><path d="M100 30 V35"/><path d="M118 48 H113"/><path d="M82 48 H87"/><path d="M113 35 L109 39"/><path d="M87 35 L91 39"/></g>
-    <path d="M100 48 L112 37" stroke="#C8463D" stroke-width="2.5" stroke-linecap="round"/><circle cx="100" cy="48" r="2.5" fill="#1f2430"/>
-    <rect x="82" y="70" width="36" height="6" rx="3" fill="#ffd100"/>
-    <path d="M100 82 V96 Q100 104 94 104" fill="none" stroke="#5a6272" stroke-width="3"/>
-    <use href="#fish" x="40" y="96" width="120" height="60" fill="#2b5597" transform="rotate(-90 100 126) translate(0 0)"/>
-  </svg>
-  </div>
-
-  <div class="step"><div class="num">3</div><div>
-    <h3>Legal size: the detection floor</h3>
-    <p>Keep a pair only if its refit coupling clears a floor:</p>
-    $$|\hat\alpha_{ij}^{\,\text{refit}}| \;\ge\; \tau \;=\; C\sqrt{\frac{d\,\log p}{K}},$$
-    <p>where \(p\) is the number of legislators, \(K\) the number of roll calls, and \(d\) the largest number of edges at any one legislator. The shape comes from theory: an edge can be recovered only if its coupling exceeds a constant times \(\sqrt{d\log p/K}\) (<a href="#ref-rwl">Ravikumar, Wainwright &amp; Lafferty 2010</a>), and below a related limit no method can find it (<a href="#ref-sw">Santhanam &amp; Wainwright 2012</a>). Theory does not give the constant, which depends on the unknown true network, so we set \(C = 1\) by simulation (next section). In Alabama \(d = 10\), so \(\tau = 0.41\): <b>81 pairs are kept and 41 thrown back</b>.</p>
-  </div>
-  <svg class="art" viewBox="0 0 200 170" role="img" aria-label="A measuring board: a fish longer than the legal-size mark is kept; a small one is thrown back into the water.">
-    <rect x="6" y="30" width="188" height="44" rx="4" fill="#ead9b5" stroke="#b89a64"/>
-    <g stroke="#9c7f4c" stroke-width="1.2"><path d="M26 30 v8"/><path d="M46 30 v12"/><path d="M66 30 v8"/><path d="M86 30 v12"/><path d="M106 30 v8"/><path d="M146 30 v8"/><path d="M166 30 v12"/><path d="M186 30 v8"/></g>
-    <path d="M126 22 V82" stroke="#C8463D" stroke-width="3"/>
-    <text x="126" y="16" text-anchor="middle" font-size="15" fill="#C8463D" font-style="italic" font-family="Cardo, serif">&#964;</text>
-    <use href="#fish" x="12" y="34" width="168" height="40" fill="#1e407c"/>
-    <text x="150" y="98" text-anchor="middle" font-size="13" fill="#1e407c" font-family="'Source Sans 3', sans-serif" font-weight="600">keep</text>
-    <path d="M0 140 Q 25 132 50 140 T 100 140 T 150 140 T 200 140 V170 H0 Z" fill="url(#waterg)"/>
-    <use href="#fish" x="28" y="88" width="44" height="22" fill="#6d8cc4"/>
-    <path d="M78 102 Q 96 112 86 134" fill="none" stroke="#5a6272" stroke-width="2" stroke-dasharray="3 3"/><path d="M80 130 L86 136 L91 129" fill="none" stroke="#5a6272" stroke-width="2"/>
-    <text x="40" y="128" text-anchor="middle" font-size="13" fill="#5a6272" font-family="'Source Sans 3', sans-serif" font-weight="600">throw back</text>
-  </svg>
-  </div>
-
-  <figure>
-    <div class="panels">
-      <div class="panel"><h4>1. The net (lasso sizes)</h4><svg id="fig-net"></svg></div>
-      <div class="panel"><h4>2. The scale (refit sizes)</h4><svg id="fig-scale"></svg></div>
-      <div class="panel"><h4>3. Legal size (floor)</h4><svg id="fig-floor"></svg></div>
-    </div>
-    <div class="scatter"><svg id="fig-scatter"></svg></div>
-    <figcaption>
-      Alabama House, 2011: the 122 pairs EBIC (\(\gamma = 0.5\)) selects, drawn in one fixed layout. Line width is \(|\alpha|\) on a common scale.
-      <span class="dot dot-D"></span>Democrat <span class="dot dot-R"></span>Republican
-      <span class="key key-pos"></span>positive <span class="key key-neg"></span>negative <span class="key key-thrown"></span>thrown back.
-      Bottom: each pair's lasso size against its refit size (log scales). Pairs below the dashed line \(\tau\) are thrown back. What gets thrown back looks like noise: 54% of the thrown-back pairs are same-party and 46% positive, against 85% and 83% of the kept pairs.
-    </figcaption>
-  </figure>
-
-  <h2>Does it work? Fishing in a stocked pond</h2>
-  <p>On real data we never know which edges are true, so we test the method on simulated chambers where we do. Each simulated chamber has 99 legislators with ideal points and 50 planted couplings of known size (a quarter of them negative), voting on 416 or 1,000 roll calls. We run the same three steps and count what comes back.</p>
-  <table class="sim">
-    <thead><tr><th>416 roll calls, 50 planted pairs</th><th>Net only (EBIC + refit)</th><th>Net + floor</th></tr></thead>
-    <tbody>
-      <tr><td>False discoveries (share of kept edges that are not real)</td><td>53%</td><td>15%</td></tr>
-      <tr><td>Power (share of real edges found)</td><td>36%</td><td>32%</td></tr>
-    </tbody>
-  </table>
-  <p>The floor removes most of the debris and very few fish. What the method finds depends on how big the fish are:</p>
-  <ul class="terms">
-    <li>\(\alpha = 1\) (OR \(\approx 55\)): found essentially always.</li>
-    <li>\(\alpha = 0.5\) (OR \(\approx 7\)): found 66% of the time with 416 roll calls, 96% with 1,000.</li>
-    <li>\(\alpha = 0.1\) (OR \(\approx 1.5\)): almost never (1&ndash;3%).</li>
-  </ul>
-  <p>The trade is deliberate: <b>lowish power, high precision</b>. We catch the big fish, rarely the small ones, and what we keep is almost all fish. So an edge on the map is strong evidence of dependence, while a <em>missing</em> edge means only &ldquo;not detectable with this many roll calls,&rdquo; not &ldquo;independent.&rdquo; More roll calls, for example from pooling sessions, raise power.</p>
-
-  <h2>Can we trust the weights? Weighing on a rocking boat</h2>
-  <svg class="art-wide" viewBox="0 0 620 170" role="img" aria-label="Two fish weighed on a boat. A wave lifts the small fish's scale, so it reads heavier than it is; the big fish's scale reads about right.">
-    <path d="M0 120 Q 40 104 80 120 T 160 120 T 240 120 T 320 120 T 400 120 T 480 120 T 560 120 T 640 120 V170 H0 Z" fill="url(#waterg)"/>
-    <path d="M40 112 H290 L270 138 H60 Z" fill="#7a6a58"/><path d="M330 120 H580 L560 146 H350 Z" fill="#7a6a58"/>
-    <g transform="rotate(-8 165 112)">
-      <rect x="140" y="20" width="50" height="56" rx="9" fill="#1e407c"/><circle cx="165" cy="46" r="17" fill="#fffdf8"/>
-      <path d="M165 46 L178 34" stroke="#C8463D" stroke-width="2.5" stroke-linecap="round"/><circle cx="165" cy="46" r="2.2" fill="#1f2430"/>
-      <path d="M165 76 V84" stroke="#5a6272" stroke-width="3"/>
-      <use href="#fish" x="140" y="84" width="50" height="25" fill="#6d8cc4"/>
-    </g>
-    <path d="M92 92 Q 104 78 116 92" fill="none" stroke="#9fb3d1" stroke-width="3"/><path d="M110 86 L116 92 L108 95" fill="none" stroke="#9fb3d1" stroke-width="3"/>
-    <text x="165" y="162" text-anchor="middle" font-size="14" fill="#1f2430" font-family="'Source Sans 3', sans-serif">small fish: a lucky wave reads heavy</text>
-    <rect x="430" y="14" width="50" height="56" rx="9" fill="#1e407c"/><circle cx="455" cy="40" r="17" fill="#fffdf8"/>
-    <path d="M455 40 L466 51" stroke="#C8463D" stroke-width="2.5" stroke-linecap="round"/><circle cx="455" cy="40" r="2.2" fill="#1f2430"/>
-    <path d="M455 70 V76" stroke="#5a6272" stroke-width="3"/>
-    <use href="#fish" x="395" y="72" width="120" height="42" fill="#1e407c"/>
-    <text x="455" y="162" text-anchor="middle" font-size="14" fill="#1f2430" font-family="'Source Sans 3', sans-serif">big fish: weighed about right</text>
-  </svg>
-  <p>The scale sits on a boat, so every weighing is off by a wave, up or down. With noisy weights, two things can go wrong with the fish we keep, and the simulations show where each one lives.</p>
-  <ul class="terms">
-    <li><b>Debris near legal size.</b> Some debris weighs in heavy and clears the floor, but only just. Of the edges kept within 1.5&tau; of the floor, about 30% are not real. From 1.5&tau; up the share falls to 4&ndash;9% with 416 roll calls, and above 3&tau; it is essentially zero with 1,000.</li>
-    <li><b>Small fish weighed on a lucky wave.</b> A small real fish makes legal size only when a wave pushes its weight up, so the small fish we keep are recorded heavier than they are: the winner's curse (<a href="#ref-gc">Gelman &amp; Carlin 2014</a>). A true \(\alpha = 0.2\) that survives the floor is overestimated by about 0.19 with 416 roll calls (0.04 with 1,000). A true \(\alpha\) of 0.5 or 1 is weighed about right, within &plusmn;0.05.</li>
-  </ul>
-  <p>Far above the floor, both problems fade: almost everything kept is a real fish, and the refit weight is honest. Among real kept edges, the median ratio of estimated to true size is 0.83&ndash;1.09 in every band below 5&tau;. The one exception is the very top (above 5&tau; with 416 roll calls), where sizes run about 40% high: the refit has little to pin those down, as with the pairs that never split (see the caveats).</p>
-  <figure>
-    <div class="bias-fig"><svg id="fig-curse"></svg></div>
-    <figcaption>Simulated chambers (99 legislators, 10, 50 or 200 planted couplings, 20 replications each), EBIC \(\gamma = 0.5\), refit, \(C = 1\). Left: of the edges kept, the share that are not real, by how far the estimate sits above the floor. Right: among kept real edges with 50 planted, how far the refit size is from the truth, by true size (&plusmn;2 Monte Carlo standard errors). Truly small couplings that survive are overweighed; large ones are not.</figcaption>
-  </figure>
-  <p>So read an edge near the floor as &ldquo;probably real, size uncertain,&rdquo; and an edge far above it as &ldquo;real, and about this size.&rdquo; The network page draws line width by refit size, so the thick lines are the ones to trust most.</p>
-
-  <h2>Caveats</h2>
-  <ul class="terms">
-    <li><b>Dependence, not mechanism.</b> An edge says two members vote together beyond ideology. It does not say why: a logroll, a whip, a shared district interest, or a second ideological dimension the one-dimensional model misses.</li>
-    <li><b>The floor's constant.</b> \(C = 1\) is calibrated by simulation. In theory the constant depends on the Fisher information of the true model (<a href="#ref-rwl">Ravikumar et al. 2010</a>, Theorem 1); estimating it from each chamber's own data is future work.</li>
-    <li><b>Pairs that never split.</b> A few pairs vote identically on every contested roll call. The refit then has no finite maximum, like estimating a coin's bias after 20 heads in 20 flips: the data say &ldquo;large,&rdquo; not how large. Their sizes are capped on the map.</li>
-    <li><b>The other settings.</b> Every view on the network page runs the same three steps in order: net, then scale, then floor. The default is EBIC \(\gamma = 0.5\), refit, \(C = 1\), and you can move \(\gamma\) from 0 to 1. Under the hood you can swap the net (approximate EBIC, AIC and, soon, cross-validation), read lasso sizes instead of refits, or turn the floor off.</li>
-    <li><b>Data.</b> Only contested roll calls (the losing side has at least 2.5% of votes); absences are treated as missing. Legislators appear under random codes, drawn fresh in each session. This is work in progress.</li>
-  </ul>
-
-  <a class="cta" href="network.html">Explore the network &rarr;</a>
-
-  <h2>References</h2>
-  <ol class="refs">
-    <li id="ref-bd">Barber, R. F., &amp; Drton, M. (2015). High-dimensional Ising model selection with Bayesian information criteria. <i>Electronic Journal of Statistics</i>, 9(1), 567&ndash;607. <a href="https://doi.org/10.1214/15-EJS1012" target="_blank" rel="noopener">doi:10.1214/15-EJS1012</a></li>
-    <li id="ref-bc">Belloni, A., &amp; Chernozhukov, V. (2013). Least squares after model selection in high-dimensional sparse models. <i>Bernoulli</i>, 19(2), 521&ndash;547. <a href="https://doi.org/10.3150/11-BEJ410" target="_blank" rel="noopener">doi:10.3150/11-BEJ410</a></li>
-    <li id="ref-besag">Besag, J. (1975). Statistical analysis of non-lattice data. <i>The Statistician</i>, 24(3), 179&ndash;195. <a href="https://doi.org/10.2307/2987782" target="_blank" rel="noopener">doi:10.2307/2987782</a></li>
-    <li id="ref-chen">Chen, J., &amp; Chen, Z. (2008). Extended Bayesian information criteria for model selection with large model spaces. <i>Biometrika</i>, 95(3), 759&ndash;771. <a href="https://doi.org/10.1093/biomet/asn034" target="_blank" rel="noopener">doi:10.1093/biomet/asn034</a></li>
-    <li id="ref-cjr">Clinton, J., Jackman, S., &amp; Rivers, D. (2004). The statistical analysis of roll call data. <i>American Political Science Review</i>, 98(2), 355&ndash;370. <a href="https://doi.org/10.1017/S0003055404001194" target="_blank" rel="noopener">doi:10.1017/S0003055404001194</a></li>
-    <li id="ref-gc">Gelman, A., &amp; Carlin, J. (2014). Beyond power calculations: Assessing Type S (sign) and Type M (magnitude) errors. <i>Perspectives on Psychological Science</i>, 9(6), 641&ndash;651. <a href="https://doi.org/10.1177/1745691614551642" target="_blank" rel="noopener">doi:10.1177/1745691614551642</a></li>
-    <li id="ref-rwl">Ravikumar, P., Wainwright, M. J., &amp; Lafferty, J. D. (2010). High-dimensional Ising model selection using \(\ell_1\)-regularized logistic regression. <i>The Annals of Statistics</i>, 38(3), 1287&ndash;1319. <a href="https://doi.org/10.1214/09-AOS691" target="_blank" rel="noopener">doi:10.1214/09-AOS691</a></li>
-    <li id="ref-sw">Santhanam, N. P., &amp; Wainwright, M. J. (2012). Information-theoretic limits of selecting binary graphical models in high dimensions. <i>IEEE Transactions on Information Theory</i>, 58(7), 4117&ndash;4134. <a href="https://doi.org/10.1109/TIT.2012.2191659" target="_blank" rel="noopener">doi:10.1109/TIT.2012.2191659</a></li>
-  </ol>
-
-  <p class="foot">Connor Stitt, Penn State. Roll calls from <a href="https://legiscan.com" target="_blank" rel="noopener">LegiScan</a> (CC BY 4.0).</p>
-</article>
-
-<script src="katex/katex.min.js"></script>
-<script src="katex/auto-render.min.js"></script>
-<script>
-  renderMathInElement(document.body, { delimiters: [
-    { left: "$$", right: "$$", display: true }, { left: "\\(", right: "\\)", display: false }] });
-</script>
-<script src="d3.v7.min.js"></script>
-<script src="fish-example.js"></script>
-<script src="fish.js"></script>
-<script src="curse-data.js"></script>
-<script src="curse.js"></script>
+  <form id="f">
+    <h1>BM Explorer</h1>
+    <label>Passcode <input type="password" id="pw" autocomplete="current-password" autofocus required></label>
+    <label class="keep"><input type="checkbox" id="keep"> Remember on this device</label>
+    <button id="go">Open</button>
+    <p id="msg" role="alert"></p>
+    <a href="https://connormstitt.github.io/">Connor's site</a>
+  </form>
+  <script src="lock.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    // where to go once unlocked: the page someone was sent here from, else the article.
+    // Only these two pages are ever accepted, so a link cannot send people elsewhere.
+    function next() {
+      const q = new URLSearchParams(location.search), session = /^#[A-Z]{2}_\d{4}-\d{4}_/.test(location.hash);   // old session links
+      const to = session || q.get("to") === "network" ? "network.html" : "article.html";
+      return to + (q.get("key") ? "?key=" + encodeURIComponent(q.get("key")) : "") + location.hash;
+    }
+    BMLock.saved().then(k => { if (k) location.replace(next()); });
+    $("f").addEventListener("submit", async e => {
+      e.preventDefault(); $("go").disabled = true; $("msg").textContent = "";
+      try {
+        if (await BMLock.unlock($("pw").value, $("keep").checked)) location.replace(next());
+        else { $("msg").textContent = "That's not the passcode."; $("pw").select(); }
+      } catch (err) { $("msg").textContent = "Could not check the passcode. Reload and try again."; }
+      $("go").disabled = false;
+    });
+  </script>
 </body>
 </html>
